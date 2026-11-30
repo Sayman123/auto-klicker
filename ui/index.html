@@ -41,6 +41,13 @@ kbd { font: 600 11px "Segoe UI Variable Text", "Segoe UI"; padding: 2px 7px; bor
 .update.loading .bar { display: block; } .update.loading .update-btn { display: none; }
 .update-btn { justify-content: center; height: 32px; padding: 0 12px; font-size: 12.5px;
   background: linear-gradient(180deg, #82b4ff, #5b95f0); color: #06122a; box-shadow: 0 6px 18px rgba(110,168,255,.25), inset 0 1px 0 rgba(255,255,255,.35); }
+.check-upd { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--text-2);
+  border: 1px solid var(--line); background: var(--panel); font-size: 12.5px; transition: .15s var(--ease); margin-bottom: 4px; }
+.check-upd:hover { color: var(--text); background: var(--panel-2); border-color: var(--line-2); }
+.check-upd.busy svg { animation: spin .9s linear infinite; }
+.check-upd.ok { color: var(--green); border-color: rgba(61,220,151,.3); }
+.check-upd.err { color: var(--amber); border-color: rgba(245,165,36,.3); }
+@keyframes spin { to { transform: rotate(360deg); } }
 .lang { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 6px; color: var(--text-3); font-size: 12px; }
 .lang .seg button { height: 24px; padding: 0 9px; font-size: 12px; }
 .brand-name { font-weight: 650; font-size: 14px; letter-spacing: -.01em; }
@@ -231,6 +238,7 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-cursor" viewBox="0 0 24 24"><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/></symbol>
@@ -251,6 +259,7 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
       <div class="bar" id="updBar"><div></div></div>
       <button class="primary update-btn" id="updBtn"></button>
     </div>
+    <button class="check-upd" id="checkUpd"><svg class="i"><use href="#i-refresh"/></svg><span id="checkText">Nach Updates suchen</span></button>
     <div class="lang"><span>Sprache</span><div class="seg" id="langSeg"><button data-v="de">Deutsch</button><button data-v="en">English</button></div></div>
     <div class="note red"><svg class="i"><use href="#i-shield"/></svg><div><b>Not-Aus</b>Esc stoppt sofort, egal was eingestellt ist.</div></div>
     <div class="note amber"><svg class="i"><use href="#i-lock"/></svg><div><b>Auto-Sperre</b><span id="lockNote"></span></div></div>
@@ -393,6 +402,9 @@ const EN = {
   "Feste Mausposition": "Fixed mouse position", "Klickt immer an einer Stelle": "Always clicks the same spot",
   "Position": "Position", "Wählen": "Pick", "Abbrechen": "Cancel", "Auto-Klicker": "Auto Clicker",
   "Umbenennen": "Rename", "Duplizieren": "Duplicate", "Löschen": "Delete", "Sprache": "Language",
+  "Nach Updates suchen": "Check for updates", "Suche nach Updates …": "Checking for updates …",
+  "Du hast die neueste Version": "You're up to date", "Keine Verbindung zu GitHub": "Can't reach GitHub",
+  "Update gefunden": "Update found",
   "Update verfügbar": "Update available", "Jetzt aktualisieren": "Update now", "Nochmal versuchen": "Try again",
   "Neue Funktionen und Verbesserungen. Deine Einstellungen bleiben erhalten.": "New features and fixes. Your settings are kept.",
   "Wird heruntergeladen … {n} %": "Downloading … {n} %",
@@ -618,6 +630,16 @@ window.addEventListener("pywebviewready", async () => {
   $("#captureBtn").onclick = () => api.capture_hotkey(!S.capture);
   $("#pickBtn").onclick = () => api.pick_position();
   $("#updBtn").onclick = () => api.install_update();
+  $("#checkUpd").onclick = async () => {
+    const b = $("#checkUpd"), txt = $("#checkText");
+    if (b.classList.contains("busy")) return;
+    clearTimeout(b.reset);
+    b.className = "check-upd busy"; txt.textContent = t("Suche nach Updates …");
+    const [res] = await Promise.all([api.check_updates(), new Promise((r) => setTimeout(r, 700))]);  // kurz sichtbar drehen
+    b.className = "check-upd " + (res === "error" ? "err" : "ok");
+    txt.textContent = t(res === "update" ? "Update gefunden" : res === "latest" ? "Du hast die neueste Version" : "Keine Verbindung zu GitHub");
+    b.reset = setTimeout(() => { b.className = "check-upd"; txt.textContent = t("Nach Updates suchen"); }, 3500);
+  };
   $("#addProfile").onclick = async () => {
     const n = await dialog({ title: t("Neues Profil"), text: t("Startet mit den Standard-Einstellungen."), input: "" });
     if (n && (await api.profile("new", n))) toast(t("Profil „{n}“ erstellt", { n }));

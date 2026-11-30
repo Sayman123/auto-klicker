@@ -19,8 +19,8 @@
 3. Windows zeigt evtl. *„Der Computer wurde durch Windows geschützt“* – das liegt nur daran, dass die Datei nicht
    kostenpflichtig signiert ist. Auf **Weitere Informationen → Trotzdem ausführen** klicken.
 
-**Updates:** Die App prüft beim Start, ob es eine neue Version gibt, und zeigt dann links den Knopf
-**„Jetzt aktualisieren“**. Ein Klick genügt, deine Einstellungen bleiben erhalten.
+**Updates:** Die App prüft beim Start, ob es eine neue Version gibt (oder jederzeit über **„Nach Updates suchen“**
+unten links), und zeigt dann den Knopf **„Jetzt aktualisieren“**. Ein Klick genügt, deine Einstellungen bleiben erhalten.
 
 **Entfernen:** Einstellungen → Apps → Installierte Apps → Auto-Klicker → Deinstallieren.
 

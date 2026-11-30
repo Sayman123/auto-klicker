@@ -16,7 +16,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -173,8 +173,9 @@ def tr(key):
 
 lock = threading.RLock()
 stop_evt = threading.Event()
-running, done, step, countdown = False, 0, 0, 0
+running, done, step, countdown, run_gen = False, 0, 0, 0, 0
 last_use, capture, capture_base, picking, hotkey_was_down = time.monotonic(), False, set(), 0, True
+shown_locked = False
 main = None
 
 
@@ -213,20 +214,23 @@ def http(url):
 
 
 def check_update():
+    """Liefert "update", "latest" oder "error" (offline, GitHub nicht erreichbar …)."""
     global update_info
     try:
         with http(f"https://api.github.com/repos/{REPO}/releases/latest") as r:
             rel = json.load(r)
         if vtuple(rel["tag_name"]) <= vtuple(VERSION):
-            return
+            return "latest"
         asset = next(a for a in rel["assets"] if a["name"].lower().endswith(".exe") and "setup" in a["name"].lower())
         if not asset["browser_download_url"].startswith(f"https://github.com/{REPO}/releases/download/"):
-            return  # nur Dateien aus dem eigenen Repo
-        update_info = {"version": rel["tag_name"].lstrip("v"), "url": asset["browser_download_url"],
-                       "size": asset["size"], "state": "available", "progress": 0}
+            return "error"  # nur Dateien aus dem eigenen Repo
+        if not update_info or update_info["state"] != "downloading":
+            update_info = {"version": rel["tag_name"].lstrip("v"), "url": asset["browser_download_url"],
+                           "size": asset["size"], "state": "available", "progress": 0}
         push()
-    except Exception:  # offline, GitHub nicht erreichbar, noch kein Release: einfach kein Hinweis
-        pass
+        return "update"
+    except Exception:
+        return "error"
 
 
 def download_and_install():
@@ -339,10 +343,11 @@ def beep(on):
         threading.Thread(target=winsound.Beep, args=(1200 if on else 600, 70), daemon=True).start()
 
 
-def engine():
+def engine(gen, evt):
+    """gen: Laufnummer. Wird schnell aus- und wieder eingeschaltet, beendet sich der alte Lauf statt doppelt zu drücken."""
     global done, step
     pushed = 0
-    while running:
+    while running and gen == run_gen:
         p = prof()
         if not p["seq"]:
             break
@@ -355,24 +360,24 @@ def engine():
             back = cursor()
             user32.SetCursorPos(*p["pos"])
         send(vk, True)
-        stop_evt.wait(hold / 1000)  # kurz halten, sonst verpassen Spiele den Druck
+        evt.wait(hold / 1000)  # kurz halten, sonst verpassen Spiele den Druck
         if back:
             user32.SetCursorPos(*p["pos"])
         send(vk, False)
         if back:
             user32.SetCursorPos(*back)  # Maus zurück, damit du sie nebenbei benutzen kannst
         done += 1
-        if p["count"] and done >= p["count"]:
+        if p["count"] and done >= p["count"] and gen == run_gen:
             set_running(False)
             break
         if time.monotonic() - pushed > 0.1:
             pushed = time.monotonic()
             push()
-        stop_evt.wait(max(0, interval - hold) / 1000)
+        evt.wait(max(0, interval - hold) / 1000)
 
 
 def set_running(on, how=None):
-    global running, done, step, last_use, countdown
+    global running, done, step, last_use, countdown, stop_evt, run_gen
     with lock:
         countdown = 0
         if on == running or (on and not prof()["seq"]):
@@ -380,9 +385,9 @@ def set_running(on, how=None):
             return
         running, last_use = on, time.monotonic()
         if on:
-            done, step = 0, 0
-            stop_evt.clear()
-            threading.Thread(target=engine, daemon=True).start()
+            done, step, run_gen = 0, 0, run_gen + 1
+            stop_evt = threading.Event()  # eigenes Signal pro Lauf, der alte Lauf sieht weiter sein gesetztes
+            threading.Thread(target=engine, args=(run_gen, stop_evt), daemon=True).start()
             overlay.show(tr("running"), "green")
         else:
             stop_evt.set()
@@ -408,58 +413,65 @@ def start_with_countdown():
 
 
 def watch():
-    global hotkey_was_down, picking, capture, capture_base, last_use
-    shown_locked = False
+    """Läuft immer: ein Fehler in einem Durchlauf darf Ein/Aus-Taste und Not-Aus nie lahmlegen."""
     while True:
         time.sleep(0.01)
-        p = prof()
-        if is_locked() != shown_locked:
-            shown_locked = is_locked()
+        try:
+            watch_step()
+        except Exception:
+            pass
+
+
+def watch_step():
+    global hotkey_was_down, picking, capture, capture_base, shown_locked
+    p = prof()
+    if is_locked() != shown_locked:
+        shown_locked = is_locked()
+        push()
+    esc = is_down(ESC)
+    if esc and (running or countdown > 0):
+        cancel_countdown()
+        set_running(False, "esc")
+    if capture:  # Ein/Aus-Taste festlegen: erste neu gedrückte Taste nehmen
+        if esc:
+            capture = False
             push()
-        esc = is_down(ESC)
-        if esc and (running or countdown > 0):
-            cancel_countdown()
-            set_running(False, "esc")
-        if capture:  # Ein/Aus-Taste festlegen: erste neu gedrückte Taste nehmen
-            if esc:
-                capture = False
-                push()
-                continue
-            pressed = {vk for vk in NAMES if vk not in (ESC, LMB) and is_down(vk)}
-            new = pressed - capture_base
-            capture_base = pressed
-            if new:
-                vk = new.pop()
-                if vk not in p["seq"]:
-                    p["hotkey"] = vk
-                    save()
-                capture, hotkey_was_down = False, True
-                push()
-            continue
-        if picking:  # Position wählen: erst Maustaste loslassen, dann auf den Zielpunkt klicken
-            left = is_down(LMB)
-            if esc:
-                picking = 0
-            elif picking == 1 and not left:
-                picking = 2
-            elif picking == 2 and left:
-                picking = 0
-                p["pos"], p["fixed"] = list(cursor()), True
+            return
+        pressed = {vk for vk in NAMES if vk not in (ESC, LMB) and is_down(vk)}
+        new = pressed - capture_base
+        capture_base = pressed
+        if new:
+            vk = new.pop()
+            if vk not in p["seq"]:
+                p["hotkey"] = vk
                 save()
-            if not picking:
-                overlay.hide()
-                main.restore()
-                push()
-            continue
-        down = is_down(p["hotkey"])
-        if down != hotkey_was_down:
-            if down and is_locked():
-                overlay.show(tr("locked"), "amber", 2500)
-            elif p["holdmode"]:
-                set_running(down)
-            elif down:
-                set_running(not running)
+            capture, hotkey_was_down = False, True
+            push()
+        return
+    if picking:  # Position wählen: erst Maustaste loslassen, dann auf den Zielpunkt klicken
+        left = is_down(LMB)
+        if esc:
+            picking = 0
+        elif picking == 1 and not left:
+            picking = 2
+        elif picking == 2 and left:
+            picking = 0
+            p["pos"], p["fixed"] = list(cursor()), True
+            save()
+        if not picking:
+            overlay.hide()
+            push()
+            main.restore()
+        return
+    down = is_down(p["hotkey"])
+    if down != hotkey_was_down:
         hotkey_was_down = down
+        if down and is_locked():
+            overlay.show(tr("locked"), "amber", 2500)
+        elif p["holdmode"]:
+            set_running(down)
+        elif down:
+            set_running(not running)
 
 
 def cancel_countdown():
@@ -550,9 +562,15 @@ class Api:
         capture_base = {vk for vk in NAMES if is_down(vk)}
         push()
 
+    def check_updates(self):
+        return check_update()
+
     def install_update(self):
-        if update_info and update_info["state"] in ("available", "error"):
-            threading.Thread(target=download_and_install, daemon=True).start()
+        with lock:  # Doppelklick darf nicht zwei Downloads starten
+            if not update_info or update_info["state"] not in ("available", "error"):
+                return
+            update_info["state"] = "downloading"
+        threading.Thread(target=download_and_install, daemon=True).start()
 
     def pick_position(self):
         global picking
@@ -603,8 +621,12 @@ def style_window():
 
 
 def on_closing():
-    global window_pos
+    global window_pos, running
+    running = False
     stop_evt.set()
+    for vk in prof()["seq"]:  # nichts darf beim Schließen "gedrückt" hängen bleiben
+        if is_down(vk):
+            send(vk, False)
     try:
         if main.x > -10000:  # nicht minimiert
             window_pos = [main.x, main.y]
