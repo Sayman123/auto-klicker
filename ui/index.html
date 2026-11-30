@@ -263,6 +263,9 @@ body.page-look #lookPage { display: flex; }
 .dev-row > svg { width: 22px; height: 22px; color: var(--text-3); }
 .kb-wrap { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .dev-label { color: var(--text-3); font-size: 11.5px; min-height: 14px; }
+.rgb-wait { display: flex; align-items: center; gap: 12px; color: var(--text-2); padding: 6px 0; }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--panel-3); border-top-color: var(--green); animation: spin .8s linear infinite; flex: none; }
+.desc.warn { color: var(--amber); }
 .rgb-steps { color: var(--text-2); line-height: 1.7; padding-left: 20px; margin: 6px 0 14px; }
 .rgb-steps b { color: var(--text); }
 .rgb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -611,7 +614,22 @@ const EN = {
   "OpenRGB-Webseite öffnen": "Open OpenRGB website", "Erneut suchen": "Search again",
   "{n} Geräte gefunden. Farbe wählen und übernehmen:": "{n} devices found. Pick a color and apply:",
   "Alle in Akzentfarbe": "All in accent color", "{n} LEDs": "{n} LEDs", "Übernehmen": "Apply",
-  "Farbe gesetzt": "Color set", "OpenRGB antwortet nicht": "OpenRGB is not responding",
+  "Farbe gesetzt": "Color set",
+  "Ursprüngliche Beleuchtung wiederherstellen": "Restore original lighting",
+  "Ursprüngliche Beleuchtung wiederhergestellt": "Original lighting restored",
+  "Beim Schließen der App wird deine vorherige Beleuchtung automatisch wiederhergestellt.": "When you close the app, your previous lighting is restored automatically.",
+  "OpenRGB wird im Hintergrund gestartet und sucht deine Geräte …": "Starting OpenRGB in the background and looking for your devices …",
+  "OpenRGB wird installiert … Falls Windows nachfragt, bitte mit „Ja“ bestätigen.": "Installing OpenRGB … If Windows asks, please click “Yes”.",
+  "Der Windows-Paketmanager (winget) fehlt auf diesem PC.": "The Windows package manager (winget) is missing on this PC.",
+  "Die Installation wurde abgebrochen oder abgelehnt.": "The installation was cancelled or declined.",
+  "Die Installation hat zu lange gedauert.": "The installation took too long.", "OpenRGB ließ sich nicht starten.": "OpenRGB could not be started.",
+  "Für die echten Lichter deiner Tastatur und Maus braucht die App das kostenlose Programm OpenRGB. Die App kann es für dich einrichten und startet es danach immer selbst im Hintergrund.":
+    "To control the real lights of your keyboard and mouse, the app needs the free program OpenRGB. The app can set it up for you and will start it in the background from then on.",
+  "Das automatische Einrichten hat nicht geklappt.": "Automatic setup did not work.",
+  "OpenRGB automatisch einrichten": "Set up OpenRGB automatically", "Nochmal versuchen": "Try again",
+  "Quelle: offizielles Paket über den Windows-Paketmanager (winget). Windows fragt dabei einmal nach Erlaubnis.":
+    "Source: official package via the Windows package manager (winget). Windows asks for permission once.",
+  "OpenRGB läuft, hat aber keine Geräte mit Beleuchtung gefunden, die es unterstützt.": "OpenRGB is running but found no supported devices with lighting.", "OpenRGB antwortet nicht": "OpenRGB is not responding",
   "Warten": "Wait", "Klick-Position": "Click position", "Aufnehmen": "Record", "Profil importieren": "Import profile",
   "Wie TinyTask: Maus und Tastatur aufnehmen, Esc beendet die Aufnahme": "Like TinyTask: record mouse and keyboard, Esc ends recording",
   "Exportieren (zum Teilen)": "Export (to share)", "Mini-Modus": "Mini mode", "Im Vordergrund halten": "Keep on top",
@@ -708,56 +726,69 @@ function applyAccent(hex) {
   $$("#rgbList input[type=color]").forEach((i) => i.value = hex);  // RGB-Vorschlag folgt der Akzentfarbe
 }
 
-let rgb = { state: "idle", devices: [] };
-async function scanRgb() {
-  rgb.state = "scanning"; renderRgb();
-  const r = await api.rgb_scan();
-  rgb = { state: r.ok ? "ok" : "missing", devices: r.devices };
-  renderRgb();
-}
+let rgbShown = "", rgbStarted = false;
 function renderRgb() {
   const body = $("#rgbBody");
-  if (!body || !INIT) return;
-  if (rgb.state === "idle" || rgb.state === "scanning") {
-    body.innerHTML = `<div class="desc">${t("Suche nach OpenRGB …")}</div>`;
-    return;
-  }
-  if (rgb.state === "missing") {
-    body.innerHTML = `<div class="desc">${t("OpenRGB wurde nicht gefunden. Damit die App die echten Lichter deiner Tastatur und Maus steuern kann:")}</div>
-      <ol class="rgb-steps"><li>${t("Das kostenlose Programm <b>OpenRGB</b> installieren und starten.")}</li>
-      <li>${t("In OpenRGB den Reiter <b>SDK Server</b> öffnen und auf <b>Start Server</b> klicken.")}</li>
-      <li>${t("Hier auf <b>Erneut suchen</b> klicken.")}</li></ol>
-      <div class="rgb-actions"><button class="ghost" id="rgbSite">${t("OpenRGB-Webseite öffnen")}</button>
-      <button class="primary" id="rgbRescan" style="height:30px;padding:0 14px">${t("Erneut suchen")}</button></div>`;
+  const r = S?.rgb;
+  if (!body || !INIT || !r) return;
+  const key = JSON.stringify(r) + LANG;
+  if (key === rgbShown) return;  // nur neu zeichnen, wenn sich etwas geändert hat (sonst gehen Farbwahlen verloren)
+  rgbShown = key;
+  const wait = (text) => { body.innerHTML = `<div class="rgb-wait"><span class="spin"></span><span>${text}</span></div>`; };
+  if (r.state === "idle" || r.state === "scanning") return wait(t("Suche nach OpenRGB …"));
+  if (r.state === "starting") return wait(t("OpenRGB wird im Hintergrund gestartet und sucht deine Geräte …"));
+  if (r.state === "installing") return wait(t("OpenRGB wird installiert … Falls Windows nachfragt, bitte mit „Ja“ bestätigen."));
+  if (r.state === "missing" || r.state === "failed") {
+    const reason = { winget: "Der Windows-Paketmanager (winget) fehlt auf diesem PC.", install: "Die Installation wurde abgebrochen oder abgelehnt.",
+      timeout: "Die Installation hat zu lange gedauert.", start: "OpenRGB ließ sich nicht starten." }[r.reason];
+    body.innerHTML = r.state === "missing"
+      ? `<div class="desc">${t("Für die echten Lichter deiner Tastatur und Maus braucht die App das kostenlose Programm OpenRGB. Die App kann es für dich einrichten und startet es danach immer selbst im Hintergrund.")}</div>`
+      : `<div class="desc warn">${t("Das automatische Einrichten hat nicht geklappt.")} ${reason ? t(reason) : ""}</div>`;
+    body.insertAdjacentHTML("beforeend", `<div class="rgb-actions" style="margin-top:14px">
+      <button class="primary" id="rgbSetup" style="height:32px;padding:0 14px">${t(r.state === "missing" ? "OpenRGB automatisch einrichten" : "Nochmal versuchen")}</button>
+      <button class="ghost" id="rgbSite">${t("OpenRGB-Webseite öffnen")}</button></div>
+      <div class="desc" style="margin-top:10px">${t("Quelle: offizielles Paket über den Windows-Paketmanager (winget). Windows fragt dabei einmal nach Erlaubnis.")}</div>`);
+    $("#rgbSetup").onclick = () => api.rgb_auto(true);
     $("#rgbSite").onclick = () => api.open_openrgb();
-    $("#rgbRescan").onclick = scanRgb;
     return;
   }
-  const lit = rgb.devices.filter((d) => d.leds > 0);
+  const lit = r.devices.filter((d) => d.leds > 0);
+  if (!lit.length) {
+    body.innerHTML = `<div class="desc">${t("OpenRGB läuft, hat aber keine Geräte mit Beleuchtung gefunden, die es unterstützt.")}</div>
+      <div class="rgb-actions" style="margin-top:12px"><button class="ghost" id="rgbRescan">${t("Erneut suchen")}</button></div>`;
+    $("#rgbRescan").onclick = () => api.rgb_auto(false);
+    return;
+  }
   body.innerHTML = `<div class="desc">${t("{n} Geräte gefunden. Farbe wählen und übernehmen:", { n: lit.length })}</div>
     <div id="rgbList"></div>
     <div class="rgb-actions" style="margin-top:12px"><button class="primary" id="rgbAllAccent" style="height:30px;padding:0 14px">${t("Alle in Akzentfarbe")}</button>
-    <button class="ghost" id="rgbRescan">${t("Erneut suchen")}</button></div>`;
-  rgb.devices.forEach((d, i) => {
+    ${r.changed ? `<button class="ghost" id="rgbRestore">${t("Ursprüngliche Beleuchtung wiederherstellen")}</button>` : ""}
+    <button class="ghost" id="rgbRescan">${t("Erneut suchen")}</button></div>
+    <div class="desc" style="margin-top:10px">${t("Beim Schließen der App wird deine vorherige Beleuchtung automatisch wiederhergestellt.")}</div>`;
+  r.devices.forEach((d, i) => {
     if (!d.leds) return;
     const row = document.createElement("div");
     row.className = "rgb-dev";
     row.innerHTML = `<div class="grow"><div class="label"></div><div class="desc">${t("{n} LEDs", { n: d.leds })}</div></div>
-      <input type="color" value="${S?.accent || "#3ddc97"}"><button class="ghost">${t("Übernehmen")}</button>`;
+      <input type="color" value="${S.accent || "#3ddc97"}"><button class="ghost">${t("Übernehmen")}</button>`;
     row.querySelector(".label").textContent = d.name;
     row.querySelector("button").onclick = async () => {
       toast(t((await api.rgb_set(i, row.querySelector("input").value)) ? "Farbe gesetzt" : "OpenRGB antwortet nicht"));
     };
     $("#rgbList").appendChild(row);
   });
+  $("#rgbRestore")?.addEventListener("click", async () => {
+    const n = await api.rgb_restore();
+    toast(t(n > 0 ? "Ursprüngliche Beleuchtung wiederhergestellt" : "OpenRGB antwortet nicht"));
+  });
   $("#rgbAllAccent").onclick = async () => toast(t((await api.rgb_set(-1, S.accent)) ? "Farbe gesetzt" : "OpenRGB antwortet nicht"));
-  $("#rgbRescan").onclick = scanRgb;
+  $("#rgbRescan").onclick = () => api.rgb_auto(false);
 }
 
 function showPage(page) {
   document.body.classList.toggle("page-look", page === "look");
   $$(".tab").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
-  if (page === "look" && rgb.state === "idle") scanRgb();
+  if (page === "look" && !rgbStarted) { rgbStarted = true; api.rgb_auto(false); }  // findet/startet OpenRGB selbst
 }
 
 window.render = (s) => {
@@ -861,6 +892,7 @@ window.render = (s) => {
   $("#devKb").textContent = dv.keyboard || t("Nicht erkannt");
   $("#devMouse").textContent = dv.mouse || t("Nicht erkannt");
   if (s.accent && s.accent !== shownAccent) { shownAccent = s.accent; applyAccent(s.accent); }
+  renderRgb();
   const rb = $("#recBtn");
   rb.classList.toggle("on", !!s.recording);
   $("#recText").textContent = t(s.recording ? "Abbrechen" : "Aufnehmen");

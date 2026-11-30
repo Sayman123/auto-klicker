@@ -13,12 +13,13 @@ import tempfile
 import threading
 import time
 import urllib.request
+import winreg
 import winsound
 from ctypes import wintypes
 
 import webview
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -302,7 +303,7 @@ def snapshot():
     return {"profiles": list(profiles), "current": current, "p": prof(), "running": running, "done": done, "rounds": rounds,
             "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown),
             "lang": lang, "update": update_info, "recording": recording, "mini": mini, "whatsnew": whatsnew,
-            "devices": devices, "accent": accent}
+            "devices": devices, "accent": accent, "rgb": rgb_state}
 
 
 # ---------- Updates über GitHub-Releases ----------
@@ -713,7 +714,9 @@ def detect_devices():
 
 # ---------- RGB-Beleuchtung über OpenRGB (SDK-Server, Port 6742) ----------
 def parse_controller(d):
-    """Gerätedaten aus dem OpenRGB-Protokoll (Version 0) lesen: Name und Anzahl der LEDs."""
+    """Gerätedaten aus dem OpenRGB-Protokoll (Version 0) lesen.
+    Liefert (öffentlich, intern): Name + LED-Anzahl für die Oberfläche, dazu den aktiven Lichtmodus
+    (als Original-Bytes) und die aktuellen Farben, um die Beleuchtung später wiederherzustellen."""
     o = 8  # data_size + type
 
     def u16():
@@ -731,12 +734,18 @@ def parse_controller(d):
     for _ in range(4):  # description, version, serial, location
         text()
     modes = u16()
-    o += 4  # active_mode
-    for _ in range(modes):
+    active = struct.unpack_from("<i", d, o)[0]
+    o += 4
+    mode_bytes, mode_per_led = None, False
+    for i in range(modes):
+        start = o
         text()
-        o += 4 * 9  # value, flags, speed_min/max, colors_min/max, speed, direction, color_mode
+        color_mode = struct.unpack_from("<I", d, o + 4 * 8)[0]  # value, flags, speed_min/max, colors_min/max, speed, direction, color_mode
+        o += 4 * 9
         n = u16()  # Farben des Modus (erst lesen, dann weiterrücken: o += u16() verliert sonst 2 Bytes)
         o += 4 * n
+        if i == active:
+            mode_bytes, mode_per_led = d[start:o], color_mode == 1  # 1 = jede LED eigene Farbe
     for _ in range(u16()):  # Zonen
         text()
         o += 4 + 12  # type, leds_min, leds_max, leds_count
@@ -748,12 +757,14 @@ def parse_controller(d):
     colors = u16()
     if o + 4 * colors > len(d):
         raise ValueError("Gerätedaten zu kurz")
-    return {"name": name, "leds": colors}
+    raw = {"active": active, "mode": mode_bytes, "per_led": mode_per_led, "colors": d[o:o + 4 * colors]}
+    return {"name": name, "leds": colors}, raw
 
 
 class OpenRGB:
     def __init__(self):
-        self.sock, self.lock, self.devices = None, threading.Lock(), []
+        self.sock, self.lock, self.devices, self.raw = None, threading.Lock(), [], []
+        self.original = {}  # Gerätename -> Beleuchtung vor der ersten Änderung durch die App
 
     def _send(self, dev, pid, data=b""):
         self.sock.sendall(b"ORGB" + struct.pack("<III", dev, pid, len(data)) + data)
@@ -782,24 +793,30 @@ class OpenRGB:
         finally:
             self.sock = None
 
+    def _scan(self, reconnect=True):
+        if reconnect or not self.sock:
+            self._close()
+            self.sock = socket.create_connection(("127.0.0.1", 6742), timeout=1.5)
+            self._send(0, 50, b"Auto-Klicker\0")  # Name des Programms in OpenRGB
+        self._send(0, 0)
+        count = struct.unpack("<I", self._recv()[:4])[0]
+        found, raw = [], []
+        for i in range(min(count, 64)):
+            self._send(i, 1)
+            pub, r = parse_controller(self._recv())
+            found.append(pub)
+            raw.append(r)
+        self.devices, self.raw = found, raw
+        return found
+
     def scan(self):
         """Verbindet sich mit OpenRGB und liest die Geräte. None = OpenRGB läuft nicht (oder SDK-Server aus)."""
         with self.lock:
             try:
-                self._close()
-                self.sock = socket.create_connection(("127.0.0.1", 6742), timeout=1.5)
-                self._send(0, 50, b"Auto-Klicker\0")  # Name des Programms in OpenRGB
-                self._send(0, 0)
-                count = struct.unpack("<I", self._recv()[:4])[0]
-                found = []
-                for i in range(min(count, 64)):
-                    self._send(i, 1)
-                    found.append(parse_controller(self._recv()))
-                self.devices = found
-                return found
+                return self._scan()
             except (OSError, ValueError, struct.error):
                 self._close()
-                self.devices = []
+                self.devices, self.raw = [], []
                 return None
 
     def set_color(self, index, rgb):
@@ -808,6 +825,8 @@ class OpenRGB:
             try:
                 for i, dev in enumerate(self.devices):
                     if index in (-1, i) and dev["leds"]:
+                        if dev["name"] not in self.original and i < len(self.raw):
+                            self.original[dev["name"]] = self.raw[i]  # vorher merken, nur beim ersten Mal
                         n = dev["leds"]
                         self._send(i, 1100)  # Direkt-Modus, damit eigene Farben angenommen werden
                         self._send(i, 1050, struct.pack("<IH", 6 + 4 * n, n) + bytes((*rgb, 0)) * n)
@@ -816,8 +835,121 @@ class OpenRGB:
                 self._close()
                 return False
 
+    def restore(self):
+        """Ursprüngliche Beleuchtung (Modus, Einstellungen, Farben) zurückschreiben. Liefert die Anzahl der Geräte."""
+        with self.lock:
+            if not self.original:
+                return 0
+            try:
+                try:  # gleiche Verbindung wie die Farbbefehle, damit die Reihenfolge sicher stimmt
+                    self._scan(reconnect=False)
+                except (OSError, ValueError, struct.error):
+                    self._scan()
+                # Geräte-Reihenfolge kann sich geändert haben: per Name zuordnen
+                done = 0
+                for i, dev in enumerate(self.devices):
+                    raw = self.original.get(dev["name"])
+                    if not raw or not raw["mode"] or raw["active"] < 0:
+                        continue
+                    mode = raw["mode"]
+                    self._send(i, 1101, struct.pack("<Ii", 8 + len(mode), raw["active"]) + mode)  # Modus wie vorher
+                    if raw["per_led"] and raw["colors"]:
+                        n = len(raw["colors"]) // 4
+                        self._send(i, 1050, struct.pack("<IH", 6 + 4 * n, n) + raw["colors"])  # Farben wie vorher
+                    done += 1
+                self.original = {}
+                return done
+            except (OSError, ValueError, struct.error):
+                self._close()
+                return -1
+
 
 openrgb = OpenRGB()
+
+# ---------- OpenRGB automatisch finden, starten und (auf Wunsch) installieren ----------
+rgb_state = {"state": "idle", "devices": [], "reason": None, "changed": False}  # idle|scanning|starting|installing|missing|failed|ok
+rgb_busy = threading.Lock()
+NO_WINDOW = 0x08000000
+
+
+def find_openrgb():
+    """OpenRGB.exe suchen: übliche Ordner, dann Einträge unter „Installierte Apps“."""
+    cands = [os.path.join(os.environ.get(v, ""), "OpenRGB", "OpenRGB.exe")
+             for v in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "LOCALAPPDATA")]
+    for root, path in ((winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                       (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                       (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall")):
+        try:
+            with winreg.OpenKey(root, path) as key:
+                for i in range(winreg.QueryInfoKey(key)[0]):
+                    try:
+                        with winreg.OpenKey(key, winreg.EnumKey(key, i)) as sub:
+                            if "openrgb" not in str(winreg.QueryValueEx(sub, "DisplayName")[0]).lower():
+                                continue
+                            for value in ("InstallLocation", "DisplayIcon"):
+                                try:
+                                    v = str(winreg.QueryValueEx(sub, value)[0]).strip('"').split(",")[0]
+                                    cands.append(v if v.lower().endswith(".exe") else os.path.join(v, "OpenRGB.exe"))
+                                except OSError:
+                                    pass
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return next((c for c in cands if c and os.path.isfile(c) and os.path.basename(c).lower() == "openrgb.exe"), None)
+
+
+def rgb_update(**kw):
+    rgb_state.update(kw)
+    push()
+
+
+def rgb_auto(install=False):
+    """Verbinden; läuft OpenRGB nicht, selbst im Hintergrund starten; fehlt es, auf Wunsch über winget installieren."""
+    if not rgb_busy.acquire(blocking=False):
+        return
+    try:
+        rgb_update(state="scanning", reason=None)
+        found = openrgb.scan()
+        if found:
+            return rgb_update(state="ok", devices=found)
+        exe = find_openrgb()
+        if not exe and install:
+            rgb_update(state="installing")
+            try:  # offizielles Paket aus der winget-Quelle; Windows fragt evtl. nach Administrator-Rechten
+                subprocess.run(["winget", "install", "--id", "OpenRGB.OpenRGB", "--exact", "--silent",
+                                "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"],
+                               capture_output=True, timeout=900, creationflags=NO_WINDOW)
+            except FileNotFoundError:
+                return rgb_update(state="failed", devices=[], reason="winget")
+            except subprocess.TimeoutExpired:
+                return rgb_update(state="failed", devices=[], reason="timeout")
+            exe = find_openrgb()
+            if not exe:
+                return rgb_update(state="failed", devices=[], reason="install")
+        if not exe:
+            return rgb_update(state="missing", devices=[])
+        if found is None:  # OpenRGB läuft nicht (oder ohne SDK-Server): unsichtbar mit Server starten
+            rgb_update(state="starting")
+            subprocess.Popen([exe, "--server"], cwd=os.path.dirname(exe), creationflags=NO_WINDOW | 0x00000008)
+        devices, stable = [], 0
+        for _ in range(24):  # OpenRGB findet Geräte nach und nach: warten, bis die Liste stabil ist
+            time.sleep(1)
+            now = openrgb.scan()
+            if now is None:
+                continue
+            stable = stable + 1 if now and len(now) == len(devices) else 0
+            devices = now
+            if stable >= 2:
+                break
+        if devices or openrgb.scan() is not None:
+            rgb_update(state="ok", devices=devices)
+        else:
+            rgb_update(state="failed", devices=[], reason="start")
+    finally:
+        rgb_busy.release()
+
+
 
 
 
@@ -918,13 +1050,24 @@ class Api:
         import webbrowser
         webbrowser.open("https://openrgb.org/")  # feste Adresse, nichts von der Seite übernommen
 
+    def rgb_auto(self, install=False):
+        threading.Thread(target=rgb_auto, args=(bool(install),), daemon=True).start()
+
     def rgb_scan(self):
         found = openrgb.scan()
         return {"ok": found is not None, "devices": found or []}
 
     def rgb_set(self, index, value):
         rgb = hex_rgb(value)
-        return bool(rgb) and isinstance(index, int) and openrgb.set_color(index, rgb)
+        ok = bool(rgb) and isinstance(index, int) and openrgb.set_color(index, rgb)
+        if ok:
+            rgb_update(changed=bool(openrgb.original))
+        return ok
+
+    def rgb_restore(self):
+        n = openrgb.restore()
+        rgb_update(changed=bool(openrgb.original))
+        return n
 
     def touch(self):
         global last_use
@@ -1191,6 +1334,10 @@ def on_closing():
     global window_pos, mini_pos, running, recording
     running, recording = False, 0
     stop_evt.set()
+    try:
+        openrgb.restore()  # Beleuchtung so zurücklassen, wie sie vor der App war
+    except Exception:
+        pass
     for vk in step_vks(prof()["seq"]):  # nichts darf beim Schließen "gedrückt" hängen bleiben
         if is_down(vk):
             send(vk, False)
