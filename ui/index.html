@@ -94,6 +94,8 @@ h1 { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 26px; font
 .status.green .dot { background: var(--green); animation: pulse 1.4s infinite; }
 .status.amber { color: var(--amber); background: var(--amber-bg); border-color: rgba(245,165,36,.25); }
 .status.amber .dot { background: var(--amber); }
+.status.red { color: #ff8a8e; background: var(--red-bg); border-color: rgba(242,85,90,.3); }
+.status.red .dot { background: var(--red); animation: blink 1s infinite; }
 .status.blue { color: var(--blue); background: var(--blue-bg); border-color: rgba(110,168,255,.25); }
 .status.blue .dot { background: var(--blue); animation: pulse 1.4s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
@@ -221,7 +223,72 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); opacity: 0; transition: .25s var(--ease);
   background: var(--panel-3); border: 1px solid var(--line-2); padding: 10px 16px; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.4); z-index: 20; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-body.running .kb, body.running .mouse, body.running .seq-bar button, body.running .seg { pointer-events: none; opacity: .55; transition: opacity .2s; }
+body.running .kb, body.running .mouse, body.running .seq-bar button, body.running .seg, body.running .seq-tools { pointer-events: none; opacity: .55; transition: opacity .2s; }
+
+.share-btn, .mini-btn { display: inline-flex; align-items: center; gap: 7px; }
+.share-btn { height: 30px; margin-left: 4px; }
+.mini-btn { height: 38px; border-radius: 10px; background: var(--panel); border-color: var(--line); }
+.share-btn svg, .mini-btn svg { width: 15px; height: 15px; }
+.click-at { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.click-at .pos { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.single-hint { margin-top: 10px; color: var(--text-3); font-size: 12px; }
+.link { color: var(--green); font-weight: 600; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+.safety { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 11px; background: var(--panel); border: 1px solid var(--line); }
+.safety-row { display: flex; align-items: center; gap: 9px; padding: 4px 2px; color: var(--text-2); font-size: 12px; cursor: default; }
+.safety-row b { color: var(--text); font-weight: 600; }
+.safety-row.red svg { color: var(--red); } .safety-row.amber svg { color: var(--amber); }
+body.running .click-at { pointer-events: none; opacity: .55; }/* Abfolge-Werkzeuge + Schritt-Chips */
+.seq-tools { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.tool { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 8px; color: var(--text-2);
+  background: var(--bg); border: 1px solid var(--line-2); font-weight: 500; transition: .15s var(--ease); }
+.tool:hover { color: var(--text); background: var(--panel-3); }
+.tool svg { width: 14px; height: 14px; }
+.tool.rec .rec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px var(--red-bg); }
+.tool.rec.on { color: var(--red); border-color: rgba(242,85,90,.4); background: var(--red-bg); }
+.tool.rec.on .rec-dot { animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.tools-hint { color: var(--text-3); font-size: 12px; margin-left: 4px; }
+.chip.wait { background: var(--blue-bg); color: var(--blue); border-color: rgba(110,168,255,.3); cursor: pointer; }
+.chip.wait .n { background: var(--blue); color: #06122a; }
+.chip.pos { background: var(--amber-bg); color: var(--amber); border-color: rgba(245,165,36,.3); cursor: pointer; }
+.chip.pos .n { background: var(--amber); color: #1f1300; }
+.chip.recd { background: var(--red-bg); color: #ff8a8e; border-color: rgba(242,85,90,.3); }
+.chip.recd .n { background: var(--red); color: #fff; }
+.chip .ico { width: 13px; height: 13px; }
+.chip .mv { display: none; }
+.chip:hover .mv { display: grid; }
+.chip.wait:hover, .chip.pos:hover { filter: brightness(1.15); }
+.icon-btn.big { width: 38px; height: 38px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+.icon-btn.big:hover { background: var(--panel-2); }
+
+/* Was ist neu */
+.modal.news { width: 460px; }
+.news-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.news-head img { width: 44px; height: 44px; }
+.news-head .eyebrow { margin: 0; }
+.news-body { color: var(--text-2); line-height: 1.55; max-height: 360px; overflow-y: auto; user-select: text; }
+.news-body h4 { color: var(--text); font-size: 13.5px; margin: 10px 0 4px; }
+.news-body ul { padding-left: 18px; margin: 4px 0 8px; } .news-body li { margin: 3px 0; }
+.news-body b { color: var(--text); } .news-body code { background: var(--panel-3); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+/* Mini-Modus */
+#miniView { display: none; }
+body.mini { display: block; }
+body.mini > .sidebar, body.mini > main { display: none; }
+body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; height: 100%; }
+.mini-row { display: flex; align-items: center; gap: 8px; }
+.mini-logo { width: 28px; height: 28px; }
+#miniProfile { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line-2); font: 600 13px "Segoe UI Variable Text", "Segoe UI"; outline: none; }
+#miniProfile:focus { border-color: var(--green); }
+.mini-status { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+#miniRun { flex: none; }
+.mini-info { color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pinBtn.on { color: var(--green); background: var(--green-bg); }
+
+/* Kleinere Fenster */
+@media (max-width: 1150px) { .grid { grid-template-columns: 1fr 1fr; } .tools-hint { display: none; } }
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .devices { flex-direction: column; } .kb { width: 100%; } }
 </style>
 </head>
 <body>
@@ -238,6 +305,15 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="i-mini" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="12" width="7" height="6" rx="1.5"/></symbol>
+  <symbol id="i-maxi" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 10.76V6h6v4.76l2.5 3.24H6.5z"/><path d="M8 2h8"/></symbol>
+  <symbol id="i-chevl" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chevr" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
@@ -252,6 +328,7 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
   <div class="side-label">Profile</div>
   <nav id="profileList"></nav>
   <button class="add-profile" id="addProfile"><span class="avatar"><svg class="i" style="width:13px;height:13px"><use href="#i-plus"/></svg></span>Neues Profil</button>
+  <button class="add-profile" id="importProfile"><span class="avatar"><svg class="i" style="width:13px;height:13px"><use href="#i-import"/></svg></span>Profil importieren</button>
   <div class="side-foot">
     <div class="update" id="update" hidden>
       <div class="update-head"><svg class="i"><use href="#i-download"/></svg><b>Update verfügbar</b><span class="update-ver" id="updVer"></span></div>
@@ -261,8 +338,10 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
     </div>
     <button class="check-upd" id="checkUpd"><svg class="i"><use href="#i-refresh"/></svg><span id="checkText">Nach Updates suchen</span></button>
     <div class="lang"><span>Sprache</span><div class="seg" id="langSeg"><button data-v="de">Deutsch</button><button data-v="en">English</button></div></div>
-    <div class="note red"><svg class="i"><use href="#i-shield"/></svg><div><b>Not-Aus</b>Esc stoppt sofort, egal was eingestellt ist.</div></div>
-    <div class="note amber"><svg class="i"><use href="#i-lock"/></svg><div><b>Auto-Sperre</b><span id="lockNote"></span></div></div>
+    <div class="safety">
+      <div class="safety-row red" title="Esc stoppt sofort, egal was eingestellt ist."><svg class="i"><use href="#i-shield"/></svg><span><b>Esc</b> = Not-Aus</span></div>
+      <div class="safety-row amber" id="lockRow"><svg class="i"><use href="#i-lock"/></svg><span id="lockShort"></span></div>
+    </div>
   </div>
 </aside>
 
@@ -272,6 +351,7 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
       <div class="eyebrow">Aktives Profil</div>
       <div class="title-row">
         <h1 id="profileName"></h1>
+        <button class="ghost share-btn" id="exportBtn" title="Als Datei speichern, z. B. für einen Freund"><svg class="i"><use href="#i-share"/></svg><span>Teilen</span></button>
         <div class="title-actions">
           <button class="icon-btn" id="renameBtn" title="Umbenennen"><svg class="i"><use href="#i-pencil"/></svg></button>
           <button class="icon-btn" id="dupBtn" title="Duplizieren"><svg class="i"><use href="#i-copy"/></svg></button>
@@ -280,6 +360,7 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
       </div>
     </div>
     <div class="top-right">
+      <button class="ghost mini-btn" id="miniBtn" title="Kleines Fenster, das im Vordergrund bleibt"><svg class="i"><use href="#i-mini"/></svg><span>Mini</span></button>
       <div class="status" id="status"><span class="dot"></span><span id="statusText">Bereit</span></div>
       <button class="primary" id="runBtn"><svg class="i"><use id="runIcon" href="#i-play"/></svg><span id="runText">Starten</span><kbd id="runKbd"></kbd></button>
     </div>
@@ -307,6 +388,19 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
       <div class="chips" id="chips"></div>
       <button class="ghost" id="clearSeq">Leeren</button>
     </div>
+    <div class="click-at" id="clickAt">
+      <span class="seq-label">Klickt bei</span>
+      <div class="seg" id="fixedSeg"><button data-v="0">Mauszeiger</button><button data-v="1">Feste Stelle</button></div>
+      <span class="pos" id="pos"></span>
+      <button class="ghost" id="pickBtn">Stelle wählen</button>
+    </div>
+    <div class="single-hint" id="singleHint">Wartezeiten, Klick-Positionen oder eine Aufnahme wie bei TinyTask? Oben auf <button class="link" id="toSeq">Abfolge</button> umschalten.</div>
+    <div class="seq-tools" id="seqTools">
+      <button class="tool" id="addWait"><svg class="i"><use href="#i-clock"/></svg><span>Warten</span></button>
+      <button class="tool" id="addPos"><svg class="i"><use href="#i-target"/></svg><span>Klick-Position</span></button>
+      <button class="tool rec" id="recBtn"><span class="rec-dot"></span><span id="recText">Aufnehmen</span></button>
+      <span class="tools-hint" id="toolsHint">Wie TinyTask: Maus und Tastatur aufnehmen, Esc beendet die Aufnahme</span>
+    </div>
   </section>
 
   <section class="grid">
@@ -321,12 +415,8 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
         <div class="scale"><span>1</span><span>25</span><span>50+</span></div>
       </div>
       <div class="row">
-        <div><div class="label">Wiederholungen</div><div class="desc">0 = endlos</div></div>
+        <div><div class="label" id="countLabel">Wiederholungen</div><div class="desc" id="countDesc">0 = endlos</div></div>
         <div class="stepper"><button data-step="count:-10">−</button><input id="count" type="number" min="0"><button data-step="count:10">+</button></div>
-      </div>
-      <div class="row">
-        <div><div class="label">Haltedauer</div><div class="desc">Falls Drücke fehlen</div></div>
-        <div class="stepper"><button data-step="hold:-5">−</button><input id="hold" type="number" min="1"><span class="unit">ms</span><button data-step="hold:5">+</button></div>
       </div>
     </div>
 
@@ -361,12 +451,8 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
         <div class="stepper"><button data-step="jitter:-5">−</button><input id="jitter" type="number" min="1" max="90"><span class="unit">%</span><button data-step="jitter:5">+</button></div>
       </div>
       <div class="row">
-        <div><div class="label">Feste Mausposition</div><div class="desc">Klickt immer an einer Stelle</div></div>
-        <button class="switch" data-key="fixed"></button>
-      </div>
-      <div class="row">
-        <div><div class="label">Position</div><div class="desc pos" id="pos"></div></div>
-        <button class="ghost" id="pickBtn">Wählen</button>
+        <div><div class="label">Haltedauer</div><div class="desc">Falls Drücke fehlen</div></div>
+        <div class="stepper"><button data-step="hold:-5">−</button><input id="hold" type="number" min="1"><span class="unit">ms</span><button data-step="hold:5">+</button></div>
       </div>
     </div>
   </section>
@@ -378,6 +464,27 @@ body.running .kb, body.running .mouse, body.running .seq-bar button, body.runnin
     <input id="mInput" maxlength="40" spellcheck="false">
     <div class="actions"><button class="ghost" id="mCancel">Abbrechen</button><button class="primary" id="mOk"></button></div>
   </div>
+</div>
+<div class="modal-back" id="newsModal">
+  <div class="modal news">
+    <div class="news-head"><img src="logo.png" alt=""><div><div class="eyebrow">Was ist neu</div><h3 id="newsTitle"></h3></div></div>
+    <div class="news-body" id="newsBody"></div>
+    <div class="actions"><button class="primary" id="newsOk">Los geht’s</button></div>
+  </div>
+</div>
+
+<div id="miniView">
+  <div class="mini-row">
+    <img class="mini-logo" src="logo.png" alt="">
+    <select id="miniProfile"></select>
+    <button class="icon-btn" id="pinBtn" title="Im Vordergrund halten"><svg class="i"><use href="#i-pin"/></svg></button>
+    <button class="icon-btn" id="expandBtn" title="Großes Fenster"><svg class="i"><use href="#i-maxi"/></svg></button>
+  </div>
+  <div class="mini-row">
+    <div class="status mini-status" id="miniStatus"><span class="dot"></span><span id="miniStatusText"></span></div>
+    <button class="primary" id="miniRun"><svg class="i"><use id="miniRunIcon" href="#i-play"/></svg><span id="miniRunText"></span><kbd id="miniKbd"></kbd></button>
+  </div>
+  <div class="mini-info" id="miniInfo"></div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -393,7 +500,16 @@ const EN = {
   "Auto-Sperre": "Auto-lock", "Aktives Profil": "Active profile", "Eingabe": "Input", "Einzelne Taste": "Single key",
   "Abfolge": "Sequence", "Maus": "Mouse", "Wird gedrückt": "Pressing", "Leeren": "Clear", "Tempo": "Speed",
   "Drücke pro Sekunde": "Presses per second", "Wie schnell gedrückt wird": "How fast to press",
-  "Wiederholungen": "Repetitions", "0 = endlos": "0 = endless", "Haltedauer": "Hold time",
+  "Wiederholungen": "Repetitions", "0 = endlos": "0 = endless",
+  "Durchläufe": "Runs", "0 = endlos · ganze Abfolge": "0 = endless · whole sequence", "Durchlauf {n}": "Run {n}",
+  "Sperre nach {n} Min. Pause": "Locks after {n} min idle", "Teilen": "Share", "Mini": "Mini",
+  "Als Datei speichern, z. B. für einen Freund": "Save as a file, e.g. for a friend",
+  "Kleines Fenster, das im Vordergrund bleibt": "Small window that stays on top",
+  "Klickt bei": "Clicks at", "Mauszeiger": "Mouse pointer", "Feste Stelle": "Fixed spot", "Stelle wählen": "Pick spot",
+  "Stelle ändern": "Change spot", "Noch keine Stelle gewählt": "No spot picked yet",
+  "Wartezeiten, Klick-Positionen oder eine Aufnahme wie bei TinyTask? Oben auf": "Waits, click positions or a TinyTask-style recording? Switch to",
+  "umschalten.": "at the top.", "Esc stoppt sofort, egal was eingestellt ist.": "Esc stops instantly, whatever the settings.",
+  "= Not-Aus": "= emergency stop", "Haltedauer": "Hold time",
   "Falls Drücke fehlen": "If presses get missed", "Aktivierung": "Activation", "Ein/Aus-Taste": "Toggle key",
   "Wirkt auch im Spiel": "Works in games too", "Ändern": "Change", "Modus": "Mode", "Umschalten": "Toggle",
   "Halten": "Hold", "Ton": "Sound", "Beim Ein- und Ausschalten": "When switching on and off",
@@ -420,6 +536,18 @@ const EN = {
   "Nur solange gehalten": "Only while held", "An/Aus per Druck": "Press = on / off",
   "Abstand {a}–{b} ms": "Interval {a}–{b} ms", "Wird gewählt …": "Picking …", "Noch nicht gewählt": "Not set",
   "Version {v}": "Version {v}",
+  "Warten": "Wait", "Klick-Position": "Click position", "Aufnehmen": "Record", "Profil importieren": "Import profile",
+  "Wie TinyTask: Maus und Tastatur aufnehmen, Esc beendet die Aufnahme": "Like TinyTask: record mouse and keyboard, Esc ends recording",
+  "Exportieren (zum Teilen)": "Export (to share)", "Mini-Modus": "Mini mode", "Im Vordergrund halten": "Keep on top",
+  "Großes Fenster": "Full window", "Was ist neu": "What’s new", "Los geht’s": "Let’s go",
+  "Aufnahme startet gleich …": "Recording starts soon …", "Aufnahme läuft · Esc = Fertig": "Recording · Esc = done",
+  "Abfolge mit {n} Schritten": "Sequence with {n} steps", "Drückt: {k}": "Pressing: {k}",
+  "Klicken zum Ändern": "Click to change", "Klicken: andere Maustaste": "Click: other mouse button",
+  "Aufnahme {d} · {n} Aktionen": "Recording {d} · {n} actions", "Nach vorne": "Move left", "Nach hinten": "Move right",
+  "Wartezeit ändern": "Change wait time", "In Millisekunden (1000 = 1 Sekunde).": "In milliseconds (1000 = 1 second).",
+  "Wartezeit hinzufügen": "Add wait", "Hinzufügen": "Add",
+  "Profil exportiert": "Profile exported", "Profil „{n}“ importiert": "Profile “{n}” imported",
+  "Die Datei ist kein gültiges Auto-Klicker-Profil": "This file is not a valid Auto Clicker profile",
   "Nach {n} Min. ohne Benutzung reagiert die Ein/Aus-Taste erst wieder, wenn du die App öffnest.":
     "After {n} min without use, the toggle key only works again once you open the app.",
   "Profil umbenennen": "Rename profile", "Profil umbenannt": "Profile renamed",
@@ -458,7 +586,8 @@ function applyLang() {
     }
   $$("#langSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === LANG));
   $("#version").textContent = t("Version {v}", { v: INIT.version });
-  $("#lockNote").textContent = t("Nach {n} Min. ohne Benutzung reagiert die Ein/Aus-Taste erst wieder, wenn du die App öffnest.", { n: INIT.lock_minutes });
+  $("#lockShort").textContent = t("Sperre nach {n} Min. Pause", { n: INIT.lock_minutes });
+  $("#lockRow").title = t("Nach {n} Min. ohne Benutzung reagiert die Ein/Aus-Taste erst wieder, wenn du die App öffnest.", { n: INIT.lock_minutes });
 }
 
 function buildKeyboard(keys) {
@@ -501,46 +630,84 @@ window.render = (s) => {
   }
   $("#profileName").textContent = s.current;
   $("#deleteBtn").style.display = s.profiles.length > 1 ? "" : "none";
-  // Status + Start
-  const st = $("#status"), hk = nm(p.hotkey);
+  // Status + Start (großes Fenster und Mini-Modus)
+  const hk = nm(p.hotkey);
   let cls = "", txt = t("Bereit");
-  if (s.running) { cls = "green"; txt = `${t("Läuft")} · ${fmt(s.done)}` + (p.count ? ` / ${fmt(p.count)}` : ""); }
+  if (s.running) {
+    cls = "green";
+    txt = p.seqmode ? `${t("Läuft")} · ${t("Durchlauf {n}", { n: fmt(s.rounds + 1) })}` + (p.count ? ` / ${fmt(p.count)}` : "")
+      : `${t("Läuft")} · ${fmt(s.done)}` + (p.count ? ` / ${fmt(p.count)}` : "");
+  }
   else if (s.countdown) { cls = "amber"; txt = t("Startet in {n} …", { n: s.countdown }); }
+  else if (s.recording) { cls = "red"; txt = t(s.recording === 1 ? "Aufnahme startet gleich …" : "Aufnahme läuft · Esc = Fertig"); }
   else if (s.capture) { cls = "blue"; txt = t("Drücke die neue Ein/Aus-Taste …"); }
   else if (s.picking) { cls = "blue"; txt = t("Klicke auf die gewünschte Stelle …"); }
   else if (s.locked) { cls = "amber"; txt = t("Gesperrt – klicke hier zum Entsperren"); }
-  st.className = "status " + cls; $("#statusText").textContent = txt;
-  $("#runBtn").className = "primary" + (s.running ? " stop" : s.countdown ? " wait" : "");
-  $("#runIcon").setAttribute("href", s.running || s.countdown ? "#i-stop" : "#i-play");
-  $("#runText").textContent = t(s.running ? "Stoppen" : s.countdown ? "Abbrechen" : "Starten");
-  $("#runKbd").textContent = hk;
-  // Tasten
+  const runCls = "primary" + (s.running ? " stop" : s.countdown ? " wait" : "");
+  const runIcon = s.running || s.countdown ? "#i-stop" : "#i-play";
+  const runTxt = t(s.running ? "Stoppen" : s.countdown ? "Abbrechen" : "Starten");
+  $("#status").className = "status " + cls; $("#statusText").textContent = txt;
+  $("#miniStatus").className = "status mini-status " + cls; $("#miniStatusText").textContent = txt;
+  $("#runBtn").className = runCls; $("#miniRun").className = runCls;
+  $("#runIcon").setAttribute("href", runIcon); $("#miniRunIcon").setAttribute("href", runIcon);
+  $("#runText").textContent = runTxt; $("#miniRunText").textContent = runTxt;
+  $("#runKbd").textContent = hk; $("#miniKbd").textContent = hk;
+  document.body.classList.toggle("mini", s.mini);
+  const mp = $("#miniProfile");
+  if (document.activeElement !== mp) {
+    mp.innerHTML = "";
+    for (const name of s.profiles) { const o = document.createElement("option"); o.value = o.textContent = name; mp.appendChild(o); }
+    mp.value = s.current;
+  }
+  $("#miniInfo").textContent = p.seqmode ? t("Abfolge mit {n} Schritten", { n: p.seq.length }) : t("Drückt: {k}", { k: nm(stepVk(p.seq[0])) });
+  // Tasten markieren (Tasten und Maustasten aus der Abfolge)
   for (const [vk, els] of Object.entries(keyEls)) {
-    const idx = p.seq.map((v, i) => v === +vk ? i + 1 : 0).filter(Boolean);
+    const idx = p.seq.map((v, i) => stepVk(v) === +vk ? i + 1 : 0).filter(Boolean);
     for (const el of els) {
       el.classList.toggle("sel", idx.length > 0);
       el.classList.toggle("hot", +vk === p.hotkey);
       el.querySelector(".badge")?.remove();
       if (p.seqmode && idx.length) {
-        const b = document.createElement("span"); b.className = "badge"; b.textContent = idx.join(","); el.appendChild(b);
+        const b = document.createElement("span"); b.className = "badge"; b.textContent = idx.slice(0, 4).join(","); el.appendChild(b);
       }
     }
   }
   $("#inputHint").textContent = t(s.capture ? "Drücke eine Taste oder klicke sie hier an · Esc bricht ab"
     : p.seqmode ? "Klick = Taste anhängen · Rechtsklick = Ein/Aus-Taste" : "Klick = Taste wählen · Rechtsklick = Ein/Aus-Taste");
   segOn("#seqSeg", p.seqmode);
+  // Schritte der Abfolge
   const chips = $("#chips"); chips.innerHTML = "";
   if (!p.seq.length) chips.innerHTML = `<span class="empty">${t("Klicke Tasten an, um eine Abfolge zu bauen")}</span>`;
-  p.seq.forEach((vk, i) => {
+  p.seq.forEach((st, i) => {
     if (i && p.seqmode) chips.insertAdjacentHTML("beforeend", '<span class="arrow">›</span>');
-    const c = document.createElement("span"); c.className = "chip";
-    c.innerHTML = (p.seqmode ? `<span class="n">${i + 1}</span>` : "") + `<span></span>` +
-      (p.seqmode ? `<button title="${t("Entfernen")}"><svg class="i"><use href="#i-x"/></svg></button>` : "");
-    c.children[p.seqmode ? 1 : 0].textContent = nm(vk);
-    c.querySelector("button")?.addEventListener("click", () => api.remove_step(i));
+    const c = document.createElement("span");
+    let label, icon = "", kind = "";
+    if (typeof st === "number") label = nm(st);
+    else if ("wait" in st) { kind = "wait"; icon = "#i-clock"; label = fmtMs(st.wait); c.title = t("Klicken zum Ändern"); }
+    else if ("pos" in st) { kind = "pos"; icon = "#i-target"; label = `${nm(st.vk)} · ${st.pos[0]}, ${st.pos[1]}`; c.title = t("Klicken: andere Maustaste"); }
+    else { kind = "recd"; label = t("Aufnahme {d} · {n} Aktionen", { d: fmtMs(st.dur), n: fmt(st.rec.filter((e) => e[1] === "d").length) }); }
+    c.className = "chip " + kind;
+    c.innerHTML = (p.seqmode ? `<span class="n">${i + 1}</span>` : "") + (icon ? `<svg class="i ico"><use href="${icon}"/></svg>` : "")
+      + (kind === "recd" ? '<span class="rec-dot" style="width:8px;height:8px;border-radius:50%;background:var(--red)"></span>' : "")
+      + `<span class="lbl"></span>`
+      + (p.seqmode && i > 0 ? `<button class="mv" data-mv="-1" title="${t("Nach vorne")}"><svg class="i"><use href="#i-chevl"/></svg></button>` : "")
+      + (p.seqmode && i < p.seq.length - 1 ? `<button class="mv" data-mv="1" title="${t("Nach hinten")}"><svg class="i"><use href="#i-chevr"/></svg></button>` : "")
+      + (p.seqmode ? `<button class="rm" title="${t("Entfernen")}"><svg class="i"><use href="#i-x"/></svg></button>` : "");
+    c.querySelector(".lbl").textContent = label;
+    c.querySelector(".rm")?.addEventListener("click", (e) => { e.stopPropagation(); api.remove_step(i); });
+    c.querySelectorAll(".mv").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); api.move_step(i, +b.dataset.mv); }));
+    if (kind === "wait") c.onclick = async () => {
+      const v = await dialog({ title: t("Wartezeit ändern"), text: t("In Millisekunden (1000 = 1 Sekunde)."), input: String(st.wait) });
+      if (v && +v > 0) api.edit_step(i, Math.round(+v));
+    };
+    if (kind === "pos") c.onclick = () => api.edit_step(i, { 1: 2, 2: 4, 4: 1 }[st.vk] || 1);
     chips.appendChild(c);
   });
   $("#clearSeq").style.visibility = p.seqmode && p.seq.length ? "visible" : "hidden";
+  showNews(s.whatsnew);
+  const rb = $("#recBtn");
+  rb.classList.toggle("on", !!s.recording);
+  $("#recText").textContent = t(s.recording ? "Abbrechen" : "Aufnehmen");
   // Einstellungen
   for (const k of ["rate", "count", "hold", "jitter"]) if (document.activeElement !== $("#" + k)) $("#" + k).value = p[k];
   const rr = $("#rateRange"); rr.value = Math.min(p.rate, 50); rr.style.setProperty("--p", (Math.min(p.rate, 50) - 1) / 49 * 100 + "%");
@@ -553,7 +720,17 @@ window.render = (s) => {
   $("#jitterRow").classList.toggle("disabled", !p.random);
   const base = 1000 / p.rate, j = p.jitter / 100;
   $("#jitterDesc").textContent = t("Abstand {a}–{b} ms", { a: Math.round(base * (1 - j)), b: Math.round(base * (1 + j)) });
-  $("#pos").textContent = s.picking ? t("Wird gewählt …") : p.pos ? `X ${p.pos[0]} · Y ${p.pos[1]}` : t("Noch nicht gewählt");
+  // Klick-Stelle (nur bei einer einzelnen Maustaste), Werkzeuge nur in der Abfolge
+  const mouseSingle = !p.seqmode && [1, 2, 4, 5, 6].includes(stepVk(p.seq[0]));
+  $("#clickAt").style.display = mouseSingle ? "" : "none";
+  $("#singleHint").style.display = p.seqmode ? "none" : "";
+  $("#seqTools").style.display = p.seqmode ? "" : "none";
+  segOn("#fixedSeg", p.fixed && p.pos);
+  $("#pos").textContent = s.picking ? t("Wird gewählt …") : p.fixed && p.pos ? `X ${p.pos[0]} · Y ${p.pos[1]}` : "";
+  $("#pickBtn").style.display = p.fixed && p.pos ? "" : "none";
+  $("#pickBtn").textContent = t("Stelle ändern");
+  $("#countLabel").textContent = t(p.seqmode ? "Durchläufe" : "Wiederholungen");
+  $("#countDesc").textContent = t(p.seqmode ? "0 = endlos · ganze Abfolge" : "0 = endlos");
   // Update-Hinweis
   const u = s.update, box = $("#update");
   box.hidden = !u;
@@ -567,6 +744,34 @@ window.render = (s) => {
     $("#updBtn").textContent = t(u.state === "error" ? "Nochmal versuchen" : "Jetzt aktualisieren");
   }
 };
+
+const stepVk = (st) => typeof st === "number" ? st : st && "vk" in st ? st.vk : null;
+const fmtMs = (ms) => ms >= 1000 ? `${(ms / 1000).toLocaleString(LANG === "en" ? "en-US" : "de-DE", { maximumFractionDigits: 1 })} s` : `${ms} ms`;
+
+// „Was ist neu“: kleines Markdown (## Überschrift, - Liste, **fett**, `code`) sicher in HTML umwandeln
+function md(text) {
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+  let html = "", list = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const item = line.match(/^[-*] (.*)/);
+    if (item && !list) { html += "<ul>"; list = true; }
+    if (!item && list) { html += "</ul>"; list = false; }
+    if (item) html += `<li>${inline(item[1])}</li>`;
+    else if (line.startsWith("#")) html += `<h4>${inline(line.replace(/^#+\s*/, ""))}</h4>`;
+    else if (line) html += `<p>${inline(line)}</p>`;
+  }
+  return html + (list ? "</ul>" : "");
+}
+let newsShown = false;
+function showNews(w) {
+  if (newsShown || !w) return;
+  newsShown = true;
+  $("#newsTitle").textContent = t("Version {v}", { v: w.version });
+  $("#newsBody").innerHTML = md(LANG === "en" ? w.en.replace(/^\*\*English:\*\*\s*/, "") : w.de);
+  $("#newsModal").classList.add("open");
+}
 
 function segOn(sel, v) { $$(sel + " button").forEach((b) => b.classList.toggle("on", b.dataset.v === (v ? "1" : "0"))); }
 
@@ -629,6 +834,12 @@ window.addEventListener("pywebviewready", async () => {
   $("#clearSeq").onclick = () => api.clear_seq();
   $("#captureBtn").onclick = () => api.capture_hotkey(!S.capture);
   $("#pickBtn").onclick = () => api.pick_position();
+  $$("#fixedSeg button").forEach((b) => b.onclick = () => {
+    if (b.dataset.v === "0") setVal("fixed", false);
+    else if (S.p.pos) setVal("fixed", true);
+    else api.pick_position();  // noch keine Stelle: erst wählen, danach ist „Feste Stelle“ an
+  });
+  $("#toSeq").onclick = () => setVal("seqmode", true);
   $("#updBtn").onclick = () => api.install_update();
   $("#checkUpd").onclick = async () => {
     const b = $("#checkUpd"), txt = $("#checkText");
@@ -640,6 +851,31 @@ window.addEventListener("pywebviewready", async () => {
     txt.textContent = t(res === "update" ? "Update gefunden" : res === "latest" ? "Du hast die neueste Version" : "Keine Verbindung zu GitHub");
     b.reset = setTimeout(() => { b.className = "check-upd"; txt.textContent = t("Nach Updates suchen"); }, 3500);
   };
+  // Abfolge-Werkzeuge
+  $("#addWait").onclick = async () => {
+    const v = await dialog({ title: t("Wartezeit hinzufügen"), text: t("In Millisekunden (1000 = 1 Sekunde)."), input: "500", ok: "Hinzufügen" });
+    if (v && +v > 0) api.add_wait(Math.round(+v));
+  };
+  $("#addPos").onclick = () => api.pick_position("seq");
+  $("#recBtn").onclick = () => api.record(!S.recording);
+  // Profile teilen
+  $("#exportBtn").onclick = async () => { if ((await api.export_profile()) === "ok") toast(t("Profil exportiert")); };
+  $("#importProfile").onclick = async () => {
+    const r = await api.import_profile();
+    if (r.result === "ok") toast(t("Profil „{n}“ importiert", { n: r.name }));
+    else if (r.result === "error") toast(t("Die Datei ist kein gültiges Auto-Klicker-Profil"));
+  };
+  // Was ist neu
+  $("#newsOk").onclick = () => { $("#newsModal").classList.remove("open"); api.seen_whatsnew(); };
+  // Mini-Modus
+  let pinned = true;
+  $("#miniBtn").onclick = () => api.set_mini(true);
+  $("#expandBtn").onclick = () => api.set_mini(false);
+  $("#pinBtn").classList.add("on");
+  $("#pinBtn").onclick = () => { pinned = !pinned; $("#pinBtn").classList.toggle("on", pinned); api.set_pin(pinned); };
+  $("#miniRun").onclick = () => api.toggle_run();
+  $("#miniStatus").onclick = () => api.touch();
+  $("#miniProfile").onchange = (e) => { api.profile("switch", e.target.value); e.target.blur(); };
   $("#addProfile").onclick = async () => {
     const n = await dialog({ title: t("Neues Profil"), text: t("Startet mit den Standard-Einstellungen."), input: "" });
     if (n && (await api.profile("new", n))) toast(t("Profil „{n}“ erstellt", { n }));

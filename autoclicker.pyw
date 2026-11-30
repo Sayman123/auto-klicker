@@ -16,7 +16,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -116,24 +116,79 @@ DEFAULTS = {"seq": [0x01], "hotkey": 0x60, "pos": None, "rate": 10, "count": 0, 
             "hold": 25, "seqmode": False, "holdmode": False, "sound": True, "overlay": True, "fixed": False}
 NUMS = {"rate": (1, 1000), "count": (0, 1000000), "jitter": (1, 90), "hold": (1, 5000)}
 BOOLS = ("random", "seqmode", "holdmode", "sound", "overlay", "fixed")
+MAX_STEPS, MAX_REC_EVENTS = 200, 60000
+
+
+def as_int(v, lo, hi):
+    return v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else None
+
+
+def normalize_step(s):
+    """Ein Schritt der Abfolge – geprüft, weil Profile auch aus fremden Dateien kommen (Import).
+    int = Taste/Maustaste · {"wait": ms} · {"vk": Maustaste, "pos": [x, y]} · {"rec": [...], "dur": ms}"""
+    if as_int(s, 0, 255) is not None:
+        return s if s in NAMES and s != ESC else None
+    if not isinstance(s, dict):
+        return None
+    if "wait" in s:
+        ms = as_int(s["wait"], 1, 3600000)
+        return {"wait": ms} if ms else None
+    if "pos" in s:
+        pos = s["pos"]
+        if s.get("vk") in MOUSE and isinstance(pos, list) and len(pos) == 2 and all(as_int(v, -100000, 100000) is not None for v in pos):
+            return {"vk": s["vk"], "pos": list(pos)}
+        return None
+    if "rec" in s and isinstance(s["rec"], list) and 0 < len(s["rec"]) <= MAX_REC_EVENTS:
+        events, last = [], 0
+        for e in s["rec"]:
+            if not isinstance(e, list) or not e or as_int(e[0], last, 3600000) is None:
+                return None
+            if e[1:2] == ["m"] and len(e) == 4 and all(as_int(v, -100000, 100000) is not None for v in e[2:]):
+                pass
+            elif e[1:2] in (["d"], ["u"]) and len(e) == 5 and e[2] in NAMES and e[2] != ESC \
+                    and all(as_int(v, -100000, 100000) is not None for v in e[3:]):
+                pass
+            else:
+                return None
+            last = e[0]
+            events.append(list(e))
+        dur = as_int(s.get("dur"), last, 3600000) or last
+        return {"rec": events, "dur": dur}
+    return None
+
+
+def step_vks(seq):
+    """Alle Tasten, die eine Abfolge drückt (die Ein/Aus-Taste darf nicht dabei sein, sonst schaltet sie sich selbst)."""
+    vks = set()
+    for s in seq:
+        if isinstance(s, int):
+            vks.add(s)
+        elif "vk" in s:
+            vks.add(s["vk"])
+        elif "rec" in s:
+            vks.update(e[2] for e in s["rec"] if e[1] != "m")
+    return vks
 
 
 def normalize(p):
-    p = {**DEFAULTS, **(p or {})}
+    p = {**DEFAULTS, **(p if isinstance(p, dict) else {})}
     for k, (lo, hi) in NUMS.items():
         try:
             p[k] = min(hi, max(lo, int(float(p[k]))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             p[k] = DEFAULTS[k]
     for k in BOOLS:
         p[k] = bool(p[k])
-    seq = p["seq"] if isinstance(p["seq"], list) else []
-    p["seq"] = [v for v in seq if v in NAMES and v != ESC][:30] or ([] if p["seqmode"] else [LMB])
-    if p["hotkey"] not in NAMES or p["hotkey"] in (ESC, LMB) or p["hotkey"] in p["seq"]:
-        p["hotkey"] = next(v for v in (0x60, 0x61, 0x75) if v not in p["seq"])
+    seq = [n for s in (p["seq"] if isinstance(p["seq"], list) else []) if (n := normalize_step(s)) is not None]
+    if not p["seqmode"]:  # Einzelne Taste: nur ein drückbarer Schritt
+        seq = [s for s in seq if isinstance(s, int) or "vk" in s][:1] or [LMB]
+    p["seq"] = seq[:MAX_STEPS]
+    used = step_vks(p["seq"])
+    if p["hotkey"] not in NAMES or p["hotkey"] in (ESC, LMB) or p["hotkey"] in used:
+        p["hotkey"] = next(v for v in (0x60, 0x61, 0x75, 0x76, 0x77) if v not in used)
     pos = p["pos"]
-    p["pos"] = pos if isinstance(pos, list) and len(pos) == 2 and all(isinstance(v, int) for v in pos) else None
-    return p
+    p["pos"] = list(pos) if isinstance(pos, list) and len(pos) == 2 and all(as_int(v, -100000, 100000) is not None for v in pos) else None
+    return {k: p[k] for k in DEFAULTS}
 
 
 for _ in range(200):
@@ -142,6 +197,12 @@ for _ in range(200):
 assert timing(1000, 0, 25) == (2, 1)
 assert normalize({"rate": "20", "seq": [0x1B], "hotkey": 0x01})["rate"] == 20
 assert normalize({"seq": [0x60]})["hotkey"] == 0x61 and normalize({})["seq"] == [LMB]
+assert normalize({"seqmode": True, "seq": [0x41, {"wait": 500}, {"vk": 1, "pos": [5, 6]}, {"wait": "x"}, True]})["seq"] == \
+    [0x41, {"wait": 500}, {"vk": 1, "pos": [5, 6]}]
+assert normalize({"seqmode": True, "seq": [{"rec": [[0, "m", 1, 2], [10, "d", 0x60, 1, 2], [20, "u", 0x60, 1, 2]]}]})["hotkey"] == 0x61
+assert normalize_step({"rec": [[5, "m", 1, 2], [3, "m", 1, 2]]}) is None  # Zeit darf nicht rückwärts laufen
+assert normalize_step({"rec": [[0, "d", 0x1B, 1, 2]]}) is None  # Esc nie abspielen
+assert normalize({"seqmode": False, "seq": [{"wait": 5}, 0x42]})["seq"] == [0x42]
 assert NAMES[0x60] == "Num 0" and NAMES[0x41] == "A" and NAMES[0x04] == "Mittelklick"
 
 try:
@@ -149,14 +210,16 @@ try:
         data = json.load(f)
 except (OSError, ValueError):
     data = {}
+had_settings = bool(data)
 if "profiles" not in data:  # Einstellungen aus der allerersten Version übernehmen
     old = {k: v for k, v in data.items() if k in DEFAULTS}
     if "target" in data:
         old["seq"] = [data["target"]]
-    data = {"current": "Standard", "profiles": {"Standard": old}}
-profiles = {name: normalize(p) for name, p in (data.get("profiles") or {"Standard": {}}).items()}
+    data = {**data, "current": "Standard", "profiles": {"Standard": old}}
+profiles = {str(name)[:40]: normalize(p) for name, p in (data.get("profiles") or {"Standard": {}}).items()} or {"Standard": normalize({})}
 current = data.get("current") if data.get("current") in profiles else next(iter(profiles))
-window_pos = data.get("window")
+window_pos, mini_pos = data.get("window"), data.get("mini")
+seen_version = data.get("seen") if had_settings else VERSION  # Neuinstallation: kein „Was ist neu“
 system_lang = "de" if kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x07 else "en"  # Standard: Windows-Sprache
 lang = data.get("lang") if data.get("lang") in TITLES else system_lang
 TEXTS = {
@@ -165,17 +228,21 @@ TEXTS = {
     "locked": ("Gesperrt – öffne den Auto-Klicker, um ihn zu entsperren", "Locked – open Auto Clicker to unlock"),
     "countdown": ("Startet in {} …", "Starting in {} …"),
     "pick": ("Klicke auf die gewünschte Stelle  ·  Esc = Abbrechen", "Click the spot you want  ·  Esc = cancel"),
+    "rec_wait": ("Aufnahme startet in {} …", "Recording starts in {} …"),
+    "rec": ("Aufnahme läuft  ·  Esc = Fertig", "Recording  ·  Esc = done"),
+    "rec_done": ("Aufnahme gespeichert", "Recording saved"),
 }
 
 
 def tr(key):
     return TEXTS[key][lang == "en"]
 
+
 lock = threading.RLock()
 stop_evt = threading.Event()
-running, done, step, countdown, run_gen = False, 0, 0, 0, 0
+running, done, step, rounds, countdown, run_gen = False, 0, 0, 0, 0, 0
 last_use, capture, capture_base, picking, hotkey_was_down = time.monotonic(), False, set(), 0, True
-shown_locked = False
+shown_locked, pick_target, recording, mini, whatsnew = False, "fixed", 0, False, None
 main = None
 
 
@@ -185,17 +252,18 @@ def prof():
 
 def save():
     with lock, open(SETTINGS, "w", encoding="utf-8") as f:
-        json.dump({"current": current, "profiles": profiles, "window": window_pos, "lang": lang}, f, indent=1)
+        json.dump({"current": current, "profiles": profiles, "window": window_pos, "mini": mini_pos, "lang": lang,
+                   "seen": seen_version}, f, indent=1)
 
 
 def is_locked():
-    return not running and not countdown and time.monotonic() - last_use > LOCK_AFTER
+    return not running and not countdown and not recording and time.monotonic() - last_use > LOCK_AFTER
 
 
 def snapshot():
-    return {"profiles": list(profiles), "current": current, "p": prof(), "running": running, "done": done,
-            "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown), "lang": lang,
-            "update": update_info}
+    return {"profiles": list(profiles), "current": current, "p": prof(), "running": running, "done": done, "rounds": rounds,
+            "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown),
+            "lang": lang, "update": update_info, "recording": recording, "mini": mini, "whatsnew": whatsnew}
 
 
 # ---------- Updates über GitHub-Releases ----------
@@ -231,6 +299,21 @@ def check_update():
         return "update"
     except Exception:
         return "error"
+
+
+def load_whatsnew():
+    """Nach einem Update einmal zeigen, was neu ist (Text aus dem GitHub-Release, deutsch vor ---, englisch danach)."""
+    global whatsnew
+    if seen_version == VERSION:
+        return
+    try:
+        with http(f"https://api.github.com/repos/{REPO}/releases/tags/v{VERSION}") as r:
+            body = json.load(r).get("body") or ""
+    except Exception:
+        return  # offline: beim nächsten Start nochmal versuchen
+    de, _, en = body.replace("\r\n", "\n").partition("\n---")
+    whatsnew = {"version": VERSION, "de": de.strip()[:6000], "en": (en.strip() or de.strip())[:6000]}
+    push()
 
 
 def download_and_install():
@@ -275,8 +358,8 @@ class Overlay(threading.Thread):
         super().__init__(daemon=True)
         self.q = queue.Queue()
 
-    def show(self, text, color, ms=None):
-        if prof()["overlay"] or color == "blue":
+    def show(self, text, color, ms=None, force=False):
+        if prof()["overlay"] or force:
             self.q.put((text, color, ms))
 
     def hide(self):
@@ -343,49 +426,91 @@ def beep(on):
         threading.Thread(target=winsound.Beep, args=(1200 if on else 600, 70), daemon=True).start()
 
 
+def play(events, evt, held):
+    """Spielt eine Aufnahme ab (Zeitpunkte in ms). True, wenn gestoppt wurde."""
+    start = time.perf_counter()
+    for t, kind, *args in events:
+        delay = start + t / 1000 - time.perf_counter()
+        if delay > 0 and evt.wait(delay):
+            return True
+        if evt.is_set():
+            return True
+        if kind == "m":
+            user32.SetCursorPos(*args)
+            continue
+        vk, x, y = args
+        if vk in MOUSE:
+            user32.SetCursorPos(x, y)
+        send(vk, kind == "d")
+        (held.add if kind == "d" else held.discard)(vk)
+    return False
+
+
 def engine(gen, evt):
     """gen: Laufnummer. Wird schnell aus- und wieder eingeschaltet, beendet sich der alte Lauf statt doppelt zu drücken."""
-    global done, step
-    pushed = 0
-    while running and gen == run_gen:
-        p = prof()
-        if not p["seq"]:
-            break
-        jitter = p["jitter"] if p["random"] else 0
-        interval, hold = timing(p["rate"], jitter, p["hold"])
-        vk = p["seq"][step % len(p["seq"])]
-        step += 1
-        back = None
-        if vk in MOUSE and p["fixed"] and p["pos"]:
-            back = cursor()
-            user32.SetCursorPos(*p["pos"])
-        send(vk, True)
-        evt.wait(hold / 1000)  # kurz halten, sonst verpassen Spiele den Druck
-        if back:
-            user32.SetCursorPos(*p["pos"])
-        send(vk, False)
-        if back:
-            user32.SetCursorPos(*back)  # Maus zurück, damit du sie nebenbei benutzen kannst
-        done += 1
-        if p["count"] and done >= p["count"] and gen == run_gen:
-            set_running(False)
-            break
-        if time.monotonic() - pushed > 0.1:
-            pushed = time.monotonic()
-            push()
-        evt.wait(max(0, interval - hold) / 1000)
-
+    global done, step, rounds
+    pushed, held = 0, set()
+    try:
+        while running and gen == run_gen:
+            p = prof()
+            seq = p["seq"]
+            if not seq:
+                break
+            s = seq[step % len(seq)]
+            step += 1
+            gap = 0
+            if isinstance(s, dict) and "wait" in s:
+                if evt.wait(s["wait"] / 1000):
+                    break
+            elif isinstance(s, dict) and "rec" in s:
+                if play(s["rec"], evt, held) or evt.wait(max(0, s["dur"] - s["rec"][-1][0]) / 1000):
+                    break
+                done += 1
+            else:
+                jitter = p["jitter"] if p["random"] else 0
+                interval, hold = timing(p["rate"], jitter, p["hold"])
+                vk = s if isinstance(s, int) else s["vk"]
+                # Einzelne Taste: „Klickt bei: feste Stelle“. In Abfolgen gibt es dafür eigene Klick-Positions-Schritte.
+                pos = s["pos"] if isinstance(s, dict) else (p["pos"] if vk in MOUSE and p["fixed"] and not p["seqmode"] else None)
+                back = cursor() if pos else None
+                if pos:
+                    user32.SetCursorPos(*pos)
+                send(vk, True)
+                held.add(vk)
+                evt.wait(hold / 1000)  # kurz halten, sonst verpassen Spiele den Druck
+                if pos:
+                    user32.SetCursorPos(*pos)
+                send(vk, False)
+                held.discard(vk)
+                if back and isinstance(s, int):
+                    user32.SetCursorPos(*back)  # Maus zurück, damit du sie nebenbei benutzen kannst
+                done += 1
+                gap = interval - hold
+            if step % len(seq) == 0:
+                rounds += 1
+            # Wiederholungen: bei einer Abfolge ganze Durchläufe, bei einer einzelnen Taste einzelne Drücke
+            if p["count"] and (rounds if p["seqmode"] else done) >= p["count"] and gen == run_gen:
+                set_running(False)
+                break
+            if time.monotonic() - pushed > 0.1:
+                pushed = time.monotonic()
+                push()
+            if gap > 0:
+                evt.wait(gap / 1000)
+    finally:
+        for vk in held:  # nichts gedrückt hängen lassen
+            send(vk, False)
 
 def set_running(on, how=None):
-    global running, done, step, last_use, countdown, stop_evt, run_gen
+    global running, done, step, rounds, last_use, countdown, stop_evt, run_gen
     with lock:
         countdown = 0
-        if on == running or (on and not prof()["seq"]):
+        if on == running or (on and (not prof()["seq"] or recording)):
             push()
             return
         running, last_use = on, time.monotonic()
         if on:
-            done, step, run_gen = 0, 0, run_gen + 1
+            done, step, rounds, run_gen = 0, 0, 0, run_gen + 1
             stop_evt = threading.Event()  # eigenes Signal pro Lauf, der alte Lauf sieht weiter sein gesetztes
             threading.Thread(target=engine, args=(run_gen, stop_evt), daemon=True).start()
             overlay.show(tr("running"), "green")
@@ -412,6 +537,72 @@ def start_with_countdown():
         set_running(True)
 
 
+# ---------- Aufnahme (wie TinyTask): Maus, Klicks und Tasten mit Timing ----------
+def recorder():
+    """Fragt alle 5 ms Maus und Tasten ab. Esc oder die Ein/Aus-Taste beenden die Aufnahme."""
+    global recording
+    for n in (3, 2, 1):
+        overlay.show(tr("rec_wait").format(n), "red", force=True)
+        for _ in range(20):
+            time.sleep(0.05)
+            if not recording or is_down(ESC):  # Abbruch während des Countdowns
+                recording = 0
+                return finish_recording([], 0)
+    hotkey = prof()["hotkey"]
+    vks = [vk for vk in NAMES if vk not in (ESC, hotkey)]
+    state = {vk: is_down(vk) for vk in vks}
+    ignore = {vk for vk, d in state.items() if d}  # schon gedrückte Tasten erst nach dem Loslassen aufnehmen
+    events, t0, last = [], time.perf_counter(), cursor()
+    overlay.show(tr("rec"), "red", force=True)
+    recording = 2
+    push()
+    while recording and len(events) < MAX_REC_EVENTS:
+        time.sleep(0.005)
+        if is_down(ESC) or is_down(hotkey):
+            break
+        now = int((time.perf_counter() - t0) * 1000)
+        pos = cursor()
+        if pos != last:
+            events.append([now, "m", *pos])
+            last = pos
+        for vk in vks:
+            d = is_down(vk)
+            if d != state[vk]:
+                state[vk] = d
+                if vk in ignore:
+                    ignore.discard(vk)
+                    continue
+                events.append([now, "d" if d else "u", vk, *pos])
+    end = int((time.perf_counter() - t0) * 1000)
+    down = {}
+    for e in events:  # zu jedem Drücken gehört ein Loslassen
+        if e[1] != "m":
+            down[e[2]] = e[1] == "d"
+    events += [[end, "u", vk, *last] for vk, d in down.items() if d]
+    finish_recording(events, end)
+
+
+def finish_recording(events, end):
+    global recording, hotkey_was_down
+    with lock:
+        cancelled = not recording
+        recording = 0
+        hotkey_was_down = True  # die Ein/Aus-Taste zum Beenden soll nicht gleich starten
+        if events and not cancelled:
+            p = prof()
+            first = events[0][0]  # Leerlauf am Anfang weglassen
+            new_step = normalize_step({"rec": [[e[0] - first, *e[1:]] for e in events], "dur": end - first})
+            if new_step:
+                p["seqmode"] = True
+                p["seq"] = (p["seq"] + [new_step])[:MAX_STEPS]
+                profiles[current] = normalize(p)
+                save()
+    overlay.show(tr("rec_done"), "green", 1600, force=True) if events and not cancelled else overlay.hide()
+    main.restore()
+    push()
+
+
+# ---------- Tastenüberwachung ----------
 def watch():
     """Läuft immer: ein Fehler in einem Durchlauf darf Ein/Aus-Taste und Not-Aus nie lahmlegen."""
     while True:
@@ -424,6 +615,8 @@ def watch():
 
 def watch_step():
     global hotkey_was_down, picking, capture, capture_base, shown_locked
+    if recording:
+        return  # die Aufnahme überwacht Esc/Ein-Aus-Taste selbst
     p = prof()
     if is_locked() != shown_locked:
         shown_locked = is_locked()
@@ -442,7 +635,7 @@ def watch_step():
         capture_base = pressed
         if new:
             vk = new.pop()
-            if vk not in p["seq"]:
+            if vk not in step_vks(p["seq"]):
                 p["hotkey"] = vk
                 save()
             capture, hotkey_was_down = False, True
@@ -456,7 +649,12 @@ def watch_step():
             picking = 2
         elif picking == 2 and left:
             picking = 0
-            p["pos"], p["fixed"] = list(cursor()), True
+            if pick_target == "fixed":
+                p["pos"], p["fixed"] = list(cursor()), True
+            else:  # neuer Abfolge-Schritt: Linksklick an dieser Stelle
+                p["seqmode"] = True
+                p["seq"] = (p["seq"] + [{"vk": LMB, "pos": list(cursor())}])[:MAX_STEPS]
+                profiles[current] = normalize(p)
             save()
         if not picking:
             overlay.hide()
@@ -511,8 +709,6 @@ class Api:
         with lock:
             p = prof()
             p[key] = value
-            if key == "seqmode" and not value:
-                p["seq"] = p["seq"][:1]
             profiles[current] = normalize(p)
         if key == "overlay" and not value:
             overlay.hide()
@@ -521,27 +717,67 @@ class Api:
 
     def key_click(self, vk, button):
         global capture
-        if running or vk == ESC or vk not in NAMES:
+        if running or recording or vk == ESC or vk not in NAMES:
             return
         p = prof()
         if button == "right" or capture:
-            if vk not in p["seq"] and vk != LMB:
+            if vk not in step_vks(p["seq"]) and vk != LMB:
                 p["hotkey"] = vk
                 capture = False
         elif vk != p["hotkey"]:
-            p["seq"] = (p["seq"] + [vk])[:30] if p["seqmode"] else [vk]
+            p["seq"] = (p["seq"] + [vk])[:MAX_STEPS] if p["seqmode"] else [vk]
         save()
         push()
 
+    def add_wait(self, ms):
+        if running or recording:
+            return
+        with lock:
+            p = prof()
+            p["seqmode"] = True
+            p["seq"] = (p["seq"] + [{"wait": ms}])[:MAX_STEPS]
+            profiles[current] = normalize(p)
+        save()
+        push()
+
+    def edit_step(self, index, value):
+        """Wartezeit ändern (value = ms) oder bei einem Positions-Klick die Maustaste wechseln (value = vk)."""
+        if running or recording:
+            return
+        with lock:
+            p = prof()
+            if not 0 <= index < len(p["seq"]) or not isinstance(p["seq"][index], dict):
+                return
+            s = dict(p["seq"][index])
+            if "wait" in s:
+                s["wait"] = value
+            elif "pos" in s:
+                s["vk"] = value
+            if (n := normalize_step(s)) and (not ("vk" in n) or n["vk"] != p["hotkey"]):
+                p["seq"][index] = n
+                profiles[current] = normalize(p)
+        save()
+        push()
+
+    def move_step(self, index, delta):
+        if running or recording:
+            return
+        seq = prof()["seq"]
+        j = index + delta
+        if 0 <= index < len(seq) and 0 <= j < len(seq):
+            seq[index], seq[j] = seq[j], seq[index]
+            save()
+            push()
+
     def remove_step(self, index):
         p = prof()
-        if not running and 0 <= index < len(p["seq"]) and (p["seqmode"] or len(p["seq"]) > 1):
+        if not running and not recording and 0 <= index < len(p["seq"]) and (p["seqmode"] or len(p["seq"]) > 1):
             p["seq"].pop(index)
             save()
             push()
 
     def clear_seq(self):
-        if not running and prof()["seqmode"]:
+        if not running and not recording and prof()["seqmode"]:
             prof()["seq"] = []
             save()
             push()
@@ -553,13 +789,25 @@ class Api:
         elif countdown > 0:
             cancel_countdown()
             overlay.hide()
-        else:
+        elif not recording:
             threading.Thread(target=start_with_countdown, daemon=True).start()
 
     def capture_hotkey(self, on):
         global capture, capture_base
-        capture = bool(on) and not running
+        capture = bool(on) and not running and not recording
         capture_base = {vk for vk in NAMES if is_down(vk)}
+        push()
+
+    def record(self, on):
+        global recording
+        with lock:
+            if on and not running and not recording and not picking:
+                recording = 1
+                threading.Thread(target=recorder, daemon=True).start()
+                if not mini:
+                    main.minimize()
+            elif not on and recording == 1:
+                recording = 0  # Abbruch während des Countdowns (der Aufnahme-Thread räumt auf)
         push()
 
     def check_updates(self):
@@ -572,11 +820,17 @@ class Api:
             update_info["state"] = "downloading"
         threading.Thread(target=download_and_install, daemon=True).start()
 
-    def pick_position(self):
-        global picking
-        if not running:
-            picking = 1
-            overlay.show(tr("pick"), "blue")
+    def seen_whatsnew(self):
+        global whatsnew, seen_version
+        whatsnew, seen_version = None, VERSION
+        save()
+        push()
+
+    def pick_position(self, target="fixed"):
+        global picking, pick_target
+        if not running and not recording:
+            picking, pick_target = 1, "seq" if target == "seq" else "fixed"
+            overlay.show(tr("pick"), "blue", force=True)
             main.minimize()
             push()
 
@@ -606,6 +860,80 @@ class Api:
         push()
         return True
 
+    def export_profile(self):
+        """Profil als .autoklicker-Datei speichern (zum Weitergeben)."""
+        safe = re.sub(r'[\\/:*?"<>|]', "_", current) or "Profil"
+        path = main.create_file_dialog(webview.FileDialog.SAVE, save_filename=f"{safe}.autoklicker",
+                                       file_types=("Auto-Klicker (*.autoklicker)",))
+        if not path:
+            return "cancel"
+        path = path if isinstance(path, str) else path[0]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"app": "auto-klicker", "format": 1, "name": current, "profile": prof()}, f)
+        return "ok"
+
+    def import_profile(self):
+        """Profil aus einer Datei laden. Alles wird geprüft (normalize), fremde Dateien sind nicht vertrauenswürdig."""
+        global current
+        paths = main.create_file_dialog(webview.FileDialog.OPEN, file_types=("Auto-Klicker (*.autoklicker)", "JSON (*.json)"))
+        if not paths:
+            return {"result": "cancel"}
+        try:
+            if os.path.getsize(paths[0]) > 8_000_000:
+                raise ValueError("zu groß")
+            with open(paths[0], encoding="utf-8") as f:
+                d = json.load(f)
+            if not isinstance(d, dict) or d.get("app") != "auto-klicker" or not isinstance(d.get("profile"), dict):
+                raise ValueError("kein Auto-Klicker-Profil")
+            p = normalize(d["profile"])
+        except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+            return {"result": "error"}
+        base = (str(d.get("name") or "").strip() or os.path.splitext(os.path.basename(paths[0]))[0])[:34]
+        name, n = base, 2
+        while name in profiles:
+            name, n = f"{base} ({n})", n + 1
+        with lock:
+            if running:
+                set_running(False)
+            profiles[name] = p
+            current = name
+        save()
+        push()
+        return {"result": "ok", "name": name}
+
+    def set_mini(self, on):
+        global mini, window_pos, mini_pos
+        on = bool(on)
+        if on == mini:
+            return
+        x, y = main.x, main.y
+        if on:
+            window_pos, mini = [x, y], True
+            main.resize(MINI_SIZE[0], MINI_SIZE[1])
+            mx, my = mini_pos if mini_pos and on_screen(*mini_pos) else (x + 20, y + 20)
+            main.move(mx, my)
+            main.on_top = True
+        else:
+            mini_pos, mini = [x, y], False
+            main.on_top = False
+            main.resize(*NORMAL_SIZE)
+            if window_pos and on_screen(*window_pos):
+                main.move(*window_pos)
+        save()
+        push()
+
+    def set_pin(self, on):
+        if mini:
+            main.on_top = bool(on)
+
+
+NORMAL_SIZE, MINI_SIZE = (1280, 880), (400, 184)
+
+
+def on_screen(x, y):
+    vx, vy, vw, vh = (user32.GetSystemMetrics(i) for i in (76, 77, 78, 79))  # alle Bildschirme zusammen
+    return vx <= x <= vx + vw - 200 and vy <= y <= vy + vh - 120
+
 
 def style_window():
     """Titelleiste in App-Farbe, abgerundete Ecken (Windows 11)."""
@@ -621,15 +949,18 @@ def style_window():
 
 
 def on_closing():
-    global window_pos, running
-    running = False
+    global window_pos, mini_pos, running, recording
+    running, recording = False, 0
     stop_evt.set()
-    for vk in prof()["seq"]:  # nichts darf beim Schließen "gedrückt" hängen bleiben
+    for vk in step_vks(prof()["seq"]):  # nichts darf beim Schließen "gedrückt" hängen bleiben
         if is_down(vk):
             send(vk, False)
     try:
         if main.x > -10000:  # nicht minimiert
-            window_pos = [main.x, main.y]
+            if mini:
+                mini_pos = [main.x, main.y]
+            else:
+                window_pos = [main.x, main.y]
     except Exception:
         pass
     save()
@@ -640,13 +971,12 @@ def on_start():
     overlay.start()
     threading.Thread(target=watch, daemon=True).start()
     threading.Thread(target=check_update, daemon=True).start()
+    threading.Thread(target=load_whatsnew, daemon=True).start()
 
 
-vx, vy, vw, vh = (user32.GetSystemMetrics(i) for i in (76, 77, 78, 79))  # alle Bildschirme zusammen
-x, y = window_pos if window_pos and vx <= window_pos[0] <= vx + vw - 200 and vy <= window_pos[1] <= vy + vh - 120 \
-    else (None, None)
-main = webview.create_window(TITLES[lang], url=os.path.join(UI, "index.html"), js_api=Api(), width=1280, height=880,
-                             min_size=(1120, 780), x=x, y=y, background_color="#0E0F13")
+x, y = window_pos if window_pos and on_screen(*window_pos) else (None, None)
+main = webview.create_window(TITLES[lang], url=os.path.join(UI, "index.html"), js_api=Api(), width=NORMAL_SIZE[0],
+                             height=NORMAL_SIZE[1], min_size=MINI_SIZE, x=x, y=y, background_color="#0E0F13")
 main.events.closing += on_closing
 main.events.shown += style_window
 webview.start(on_start)

@@ -12,3 +12,6 @@ settings.json
 icon.ico
 icon_preview.png
 icon_sheet.png
+
+# Lokale Werkzeug-Einstellungen
+.claude/
