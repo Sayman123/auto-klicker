@@ -30,7 +30,10 @@ Voraussetzung: Windows 10 oder 11 (die „Edge WebView2 Runtime“ ist bei Windo
 
 - **Taste wählen per Klick** auf eine Tastatur- und Maus-Ansicht – oder eine **Abfolge** mehrerer Tasten
 - **Aufnehmen wie TinyTask:** Maus, Klicks und Tasten mit Timing aufnehmen und abspielen (Esc beendet die Aufnahme)
-- Abfolge mit **Wartezeiten** und **Klicks an festen Bildschirm-Positionen**, Schritte verschieben und bearbeiten
+- Abfolge mit **Wartezeiten**, **Klicks an festen Stellen**, **Doppel-/Dreifachklick**, **Mausrad**, **Tastenkombis**
+  (z. B. Strg + C), **Text tippen** und **Warten auf Farbe** (weiter, sobald an einer Stelle eine Farbe erscheint)
+- Aufnahmen mit **Abspiel-Tempo** (0,25× bis 10×) und **Wiederholungen**
+- **Zeitplan:** automatisch stoppen nach X Minuten oder täglich zu einer Uhrzeit starten; **Pixel-Versatz** für Klicks
 - **Profile teilen:** als `.autoklicker`-Datei exportieren und beim Freund importieren
 - **Mini-Modus:** kleines Fenster im Vordergrund mit Profilwahl und Start/Stopp
 - **Aussehen-Tab:** Akzentfarbe wählen, erkannte Tastatur/Maus (Marke und Modell) anzeigen

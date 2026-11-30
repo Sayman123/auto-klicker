@@ -20,7 +20,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -152,19 +152,28 @@ assert hex_rgb("#3ddc97") == (61, 220, 151) and hex_rgb("rot") is None
 
 # ---------- Einstellungen & Profile ----------
 DEFAULTS = {"seq": [0x01], "hotkey": 0x60, "pos": None, "rate": 10, "count": 0, "random": False, "jitter": 20,
-            "hold": 25, "seqmode": False, "holdmode": False, "sound": True, "overlay": True, "fixed": False}
-NUMS = {"rate": (1, 1000), "count": (0, 1000000), "jitter": (1, 90), "hold": (1, 5000)}
+            "hold": 25, "seqmode": False, "holdmode": False, "sound": True, "overlay": True, "fixed": False,
+            "pxjitter": 0, "stop_after": 0, "start_at": ""}
+NUMS = {"rate": (1, 1000), "count": (0, 1000000), "jitter": (1, 90), "hold": (1, 5000), "pxjitter": (0, 30),
+        "stop_after": (0, 1440)}
 BOOLS = ("random", "seqmode", "holdmode", "sound", "overlay", "fixed")
 MAX_STEPS, MAX_REC_EVENTS = 200, 60000
+REC_SPEEDS = (0.25, 0.5, 1, 2, 5, 10)
 
 
 def as_int(v, lo, hi):
     return v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else None
 
 
+def valid_pos(pos):
+    return isinstance(pos, list) and len(pos) == 2 and all(as_int(v, -100000, 100000) is not None for v in pos)
+
+
 def normalize_step(s):
     """Ein Schritt der Abfolge – geprüft, weil Profile auch aus fremden Dateien kommen (Import).
-    int = Taste/Maustaste · {"wait": ms} · {"vk": Maustaste, "pos": [x, y]} · {"rec": [...], "dur": ms}"""
+    int = Taste/Maustaste · {"wait": ms} · {"vk": Maustaste, "n": 1-3, "pos": [x, y]?} · {"wheel": ±Rasten}
+    · {"combo": [Tasten]} · {"text": "…"} · {"color": "#rrggbb", "pos": [x, y], "tol": %, "timeout": s}
+    · {"rec": [...], "dur": ms, "speed": ×, "times": n}"""
     if as_int(s, 0, 255) is not None:
         return s if s in NAMES and s != ESC else None
     if not isinstance(s, dict):
@@ -172,11 +181,28 @@ def normalize_step(s):
     if "wait" in s:
         ms = as_int(s["wait"], 1, 3600000)
         return {"wait": ms} if ms else None
-    if "pos" in s:
-        pos = s["pos"]
-        if s.get("vk") in MOUSE and isinstance(pos, list) and len(pos) == 2 and all(as_int(v, -100000, 100000) is not None for v in pos):
-            return {"vk": s["vk"], "pos": list(pos)}
-        return None
+    if "color" in s:  # warten, bis an der Stelle diese Farbe erscheint
+        if not (hex_rgb(s["color"]) and valid_pos(s.get("pos"))):
+            return None
+        return {"color": s["color"].lower(), "pos": list(s["pos"]), "tol": as_int(s.get("tol"), 0, 100) if as_int(s.get("tol"), 0, 100) is not None else 10,
+                "timeout": as_int(s.get("timeout"), 0, 3600) or 0}
+    if "vk" in s:  # Mausklick: einfach/doppelt/dreifach, am Mauszeiger oder an fester Stelle
+        if s["vk"] not in MOUSE or ("pos" in s and not valid_pos(s["pos"])):
+            return None
+        n = as_int(s.get("n"), 1, 3) or 1
+        if "pos" not in s and n == 1:
+            return s["vk"]
+        return {"vk": s["vk"], "n": n, **({"pos": list(s["pos"])} if "pos" in s else {})}
+    if "wheel" in s:
+        n = as_int(s["wheel"], -50, 50)
+        return {"wheel": n} if n else None
+    if "combo" in s:  # Tastenkombination, z. B. Strg + C (Maustasten und Esc nicht erlaubt)
+        keys = s["combo"] if isinstance(s["combo"], list) else []
+        keys = [k for k in dict.fromkeys(keys) if as_int(k, 0, 255) is not None and k in NAMES and k != ESC and k not in MOUSE]
+        return {"combo": keys[:4]} if len(keys) >= 2 else None
+    if "text" in s:
+        text = "".join(ch for ch in str(s["text"]) if ch == "\n" or ch >= " ")[:500]
+        return {"text": text} if text else None
     if "rec" in s and isinstance(s["rec"], list) and 0 < len(s["rec"]) <= MAX_REC_EVENTS:
         events, last = [], 0
         for e in s["rec"]:
@@ -192,7 +218,8 @@ def normalize_step(s):
             last = e[0]
             events.append(list(e))
         dur = as_int(s.get("dur"), last, 3600000) or last
-        return {"rec": events, "dur": dur}
+        speed = s.get("speed") if s.get("speed") in REC_SPEEDS else 1
+        return {"rec": events, "dur": dur, "speed": speed, "times": as_int(s.get("times"), 1, 100) or 1}
     return None
 
 
@@ -204,9 +231,16 @@ def step_vks(seq):
             vks.add(s)
         elif "vk" in s:
             vks.add(s["vk"])
+        elif "combo" in s:
+            vks.update(s["combo"])
         elif "rec" in s:
             vks.update(e[2] for e in s["rec"] if e[1] != "m")
     return vks
+
+
+def pressable(s):
+    """Schritte, die bei „Einzelne Taste“ erlaubt sind."""
+    return isinstance(s, int) or "vk" in s
 
 
 def normalize(p):
@@ -220,13 +254,13 @@ def normalize(p):
         p[k] = bool(p[k])
     seq = [n for s in (p["seq"] if isinstance(p["seq"], list) else []) if (n := normalize_step(s)) is not None]
     if not p["seqmode"]:  # Einzelne Taste: nur ein drückbarer Schritt
-        seq = [s for s in seq if isinstance(s, int) or "vk" in s][:1] or [LMB]
+        seq = [s for s in seq if pressable(s)][:1] or [LMB]
     p["seq"] = seq[:MAX_STEPS]
     used = step_vks(p["seq"])
     if p["hotkey"] not in NAMES or p["hotkey"] in (ESC, LMB) or p["hotkey"] in used:
         p["hotkey"] = next(v for v in (0x60, 0x61, 0x75, 0x76, 0x77) if v not in used)
-    pos = p["pos"]
-    p["pos"] = list(pos) if isinstance(pos, list) and len(pos) == 2 and all(as_int(v, -100000, 100000) is not None for v in pos) else None
+    p["pos"] = list(p["pos"]) if valid_pos(p["pos"]) else None
+    p["start_at"] = p["start_at"] if isinstance(p["start_at"], str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", p["start_at"]) else ""
     return {k: p[k] for k in DEFAULTS}
 
 
@@ -237,12 +271,19 @@ assert timing(1000, 0, 25) == (2, 1)
 assert normalize({"rate": "20", "seq": [0x1B], "hotkey": 0x01})["rate"] == 20
 assert normalize({"seq": [0x60]})["hotkey"] == 0x61 and normalize({})["seq"] == [LMB]
 assert normalize({"seqmode": True, "seq": [0x41, {"wait": 500}, {"vk": 1, "pos": [5, 6]}, {"wait": "x"}, True]})["seq"] == \
-    [0x41, {"wait": 500}, {"vk": 1, "pos": [5, 6]}]
+    [0x41, {"wait": 500}, {"vk": 1, "n": 1, "pos": [5, 6]}]
 assert normalize({"seqmode": True, "seq": [{"rec": [[0, "m", 1, 2], [10, "d", 0x60, 1, 2], [20, "u", 0x60, 1, 2]]}]})["hotkey"] == 0x61
 assert normalize_step({"rec": [[5, "m", 1, 2], [3, "m", 1, 2]]}) is None  # Zeit darf nicht rückwärts laufen
 assert normalize_step({"rec": [[0, "d", 0x1B, 1, 2]]}) is None  # Esc nie abspielen
 assert normalize({"seqmode": False, "seq": [{"wait": 5}, 0x42]})["seq"] == [0x42]
+assert normalize_step({"vk": 1, "n": 2}) == {"vk": 1, "n": 2} and normalize_step({"vk": 1}) == 1
+assert normalize_step({"combo": [0xA2, 0x43, 0x1B, 0x01]}) == {"combo": [0xA2, 0x43]}
+assert normalize_step({"text": "gg\x00\x1b wp"}) == {"text": "gg wp"} and normalize_step({"wheel": 0}) is None
+assert normalize_step({"color": "#ABCDEF", "pos": [1, 2]}) == {"color": "#abcdef", "pos": [1, 2], "tol": 10, "timeout": 0}
+assert normalize({"seqmode": True, "seq": [{"combo": [0xA2, 0x60]}]})["hotkey"] == 0x61  # Num 0 in Kombi -> andere Ein/Aus-Taste
+assert normalize({"start_at": "25:00"})["start_at"] == "" and normalize({"start_at": "18:05"})["start_at"] == "18:05"
 assert NAMES[0x60] == "Num 0" and NAMES[0x41] == "A" and NAMES[0x04] == "Mittelklick"
+
 
 try:
     with open(SETTINGS, encoding="utf-8") as f:
@@ -273,6 +314,10 @@ TEXTS = {
     "rec_wait": ("Aufnahme startet in {} …", "Recording starts in {} …"),
     "rec": ("Aufnahme läuft  ·  Esc = Fertig", "Recording  ·  Esc = done"),
     "rec_done": ("Aufnahme gespeichert", "Recording saved"),
+    "time": ("Zeitlimit erreicht – gestoppt", "Time limit reached – stopped"),
+    "sched": ("Zeitplan: Klicker gestartet  ·  Esc = Not-Aus", "Schedule: clicker started  ·  Esc = emergency stop"),
+    "pick_color": ("Klicke auf die Stelle, deren Farbe abgewartet werden soll  ·  Esc = Abbrechen",
+                   "Click the spot whose color should be waited for  ·  Esc = cancel"),
 }
 
 
@@ -285,6 +330,7 @@ stop_evt = threading.Event()
 running, done, step, rounds, countdown, run_gen = False, 0, 0, 0, 0, 0
 last_use, capture, capture_base, picking, hotkey_was_down = time.monotonic(), False, set(), 0, True
 shown_locked, pick_target, recording, mini, whatsnew = False, "fixed", 0, False, None
+run_started, last_sched = 0.0, ""
 main = None
 
 
@@ -469,11 +515,87 @@ def beep(on):
         threading.Thread(target=winsound.Beep, args=(1200 if on else 600, 70), daemon=True).start()
 
 
-def play(events, evt, held):
-    """Spielt eine Aufnahme ab (Zeitpunkte in ms). True, wenn gestoppt wurde."""
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class INPUT(ctypes.Structure):
+    class _U(ctypes.Union):
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT)]
+    _anonymous_ = ("u",)
+    _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+
+def send_unicode(ch_code, up):
+    """Ein Zeichen direkt als Unicode tippen – unabhängig vom Tastatur-Layout (ä, ß, @ …)."""
+    inp = INPUT(type=1)
+    inp.ki = KEYBDINPUT(0, ch_code, 0x0004 | (0x0002 if up else 0), 0, 0)
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def type_text(text, evt):
+    for ch in text:
+        if ch == "\n":
+            send(0x0D, True)
+            send(0x0D, False)
+        else:
+            raw = ch.encode("utf-16-le")
+            for i in range(0, len(raw), 2):  # Zeichen außerhalb der Grundebene (Emoji) bestehen aus zwei Teilen
+                code = int.from_bytes(raw[i:i + 2], "little")
+                send_unicode(code, False)
+                send_unicode(code, True)
+        if evt.wait(0.012):
+            return True
+    return False
+
+
+def pixel(x, y):
+    """Farbe des Bildschirm-Punkts (r, g, b) oder None."""
+    hdc = user32.GetDC(0)
+    try:
+        c = ctypes.windll.gdi32.GetPixel(hdc, x, y)
+    finally:
+        user32.ReleaseDC(0, hdc)
+    return None if c == 0xFFFFFFFF or c < 0 else (c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
+
+
+def color_close(a, b, tol_pct):
+    return a is not None and max(abs(a[i] - b[i]) for i in range(3)) <= tol_pct * 2.55
+
+
+assert color_close((100, 100, 100), (110, 95, 100), 5) and not color_close((100, 100, 100), (130, 100, 100), 5)
+
+
+def wait_color(s, evt):
+    """Warten, bis an der Stelle die Farbe erscheint (Toleranz in %). Zeitlimit 0 = beliebig lange. True = gestoppt."""
+    target, deadline = hex_rgb(s["color"]), (time.monotonic() + s["timeout"]) if s["timeout"] else None
+    while not color_close(pixel(*s["pos"]), target, s["tol"]):
+        if deadline and time.monotonic() > deadline:
+            return False  # nicht erschienen: einfach weitermachen
+        if evt.wait(0.03):
+            return True
+    return False
+
+
+def jittered(pos, px):
+    """Zufälliger Versatz um bis zu px Pixel (wirkt menschlicher)."""
+    if not pos or not px:
+        return pos
+    a, r = random.uniform(0, 2 * math.pi), px * math.sqrt(random.random())
+    return [round(pos[0] + r * math.cos(a)), round(pos[1] + r * math.sin(a))]
+
+
+def play(events, evt, held, speed=1):
+    """Spielt eine Aufnahme ab (Zeitpunkte in ms, schneller/langsamer mit speed). True, wenn gestoppt wurde."""
     start = time.perf_counter()
     for t, kind, *args in events:
-        delay = start + t / 1000 - time.perf_counter()
+        delay = start + t / 1000 / speed - time.perf_counter()
         if delay > 0 and evt.wait(delay):
             return True
         if evt.is_set():
@@ -493,6 +615,15 @@ def engine(gen, evt):
     """gen: Laufnummer. Wird schnell aus- und wieder eingeschaltet, beendet sich der alte Lauf statt doppelt zu drücken."""
     global done, step, rounds
     pushed, held = 0, set()
+
+    def press(vk, hold):
+        send(vk, True)
+        held.add(vk)
+        stopped = evt.wait(hold / 1000)  # kurz halten, sonst verpassen Spiele den Druck
+        send(vk, False)
+        held.discard(vk)
+        return stopped
+
     try:
         while running and gen == run_gen:
             p = prof()
@@ -501,34 +632,58 @@ def engine(gen, evt):
                 break
             s = seq[step % len(seq)]
             step += 1
-            gap = 0
-            if isinstance(s, dict) and "wait" in s:
-                if evt.wait(s["wait"] / 1000):
-                    break
-            elif isinstance(s, dict) and "rec" in s:
-                if play(s["rec"], evt, held) or evt.wait(max(0, s["dur"] - s["rec"][-1][0]) / 1000):
-                    break
-                done += 1
-            else:
-                jitter = p["jitter"] if p["random"] else 0
-                interval, hold = timing(p["rate"], jitter, p["hold"])
+            jitter = p["jitter"] if p["random"] else 0
+            interval, hold = timing(p["rate"], jitter, p["hold"])
+            gap, stopped = interval - hold, False
+            if isinstance(s, int) or "vk" in s:  # Taste oder Mausklick (auch doppelt/dreifach, an fester Stelle)
                 vk = s if isinstance(s, int) else s["vk"]
+                n = 1 if isinstance(s, int) else s.get("n", 1)
                 # Einzelne Taste: „Klickt bei: feste Stelle“. In Abfolgen gibt es dafür eigene Klick-Positions-Schritte.
-                pos = s["pos"] if isinstance(s, dict) else (p["pos"] if vk in MOUSE and p["fixed"] and not p["seqmode"] else None)
-                back = cursor() if pos else None
-                if pos:
-                    user32.SetCursorPos(*pos)
-                send(vk, True)
-                held.add(vk)
-                evt.wait(hold / 1000)  # kurz halten, sonst verpassen Spiele den Druck
-                if pos:
-                    user32.SetCursorPos(*pos)
-                send(vk, False)
-                held.discard(vk)
-                if back and isinstance(s, int):
+                pos = s.get("pos") if isinstance(s, dict) else (p["pos"] if vk in MOUSE and p["fixed"] and not p["seqmode"] else None)
+                pos = jittered(pos, p["pxjitter"])
+                back = cursor() if pos and isinstance(s, int) else None
+                for k in range(n):
+                    if pos:
+                        user32.SetCursorPos(*pos)
+                    stopped = press(vk, hold if n == 1 else min(hold, 30)) or (k < n - 1 and evt.wait(0.04))
+                    if stopped:
+                        break
+                if back:
                     user32.SetCursorPos(*back)  # Maus zurück, damit du sie nebenbei benutzen kannst
                 done += 1
-                gap = interval - hold
+            elif "wait" in s:
+                stopped, gap = evt.wait(s["wait"] / 1000), 0
+            elif "wheel" in s:  # einzelne Rasten, damit Spiele jede Raste mitbekommen
+                for _ in range(abs(s["wheel"])):
+                    user32.mouse_event(0x0800, 0, 0, 120 if s["wheel"] > 0 else -120, 0)
+                    if evt.wait(0.015):
+                        stopped = True
+                        break
+                done += 1
+            elif "combo" in s:  # nacheinander drücken, gemeinsam halten, rückwärts loslassen
+                for vk in s["combo"]:
+                    send(vk, True)
+                    held.add(vk)
+                    stopped = stopped or evt.wait(0.01)
+                stopped = evt.wait(hold / 1000) or stopped
+                for vk in reversed(s["combo"]):
+                    send(vk, False)
+                    held.discard(vk)
+                done += 1
+            elif "text" in s:
+                stopped = type_text(s["text"], evt)
+                done += 1
+            elif "color" in s:
+                stopped, gap = wait_color(s, evt), 0
+            elif "rec" in s:
+                for _ in range(s["times"]):
+                    stopped = play(s["rec"], evt, held, s["speed"]) or \
+                        evt.wait(max(0, s["dur"] - s["rec"][-1][0]) / 1000 / s["speed"])
+                    if stopped:
+                        break
+                done, gap = done + 1, 0
+            if stopped:
+                break
             if step % len(seq) == 0:
                 rounds += 1
             # Wiederholungen: bei einer Abfolge ganze Durchläufe, bei einer einzelnen Taste einzelne Drücke
@@ -544,6 +699,7 @@ def engine(gen, evt):
         for vk in held:  # nichts gedrückt hängen lassen
             send(vk, False)
 
+
 def set_running(on, how=None):
     global running, done, step, rounds, last_use, countdown, stop_evt, run_gen
     with lock:
@@ -554,6 +710,7 @@ def set_running(on, how=None):
         running, last_use = on, time.monotonic()
         if on:
             done, step, rounds, run_gen = 0, 0, 0, run_gen + 1
+            globals()["run_started"] = time.monotonic()
             stop_evt = threading.Event()  # eigenes Signal pro Lauf, der alte Lauf sieht weiter sein gesetztes
             threading.Thread(target=engine, args=(run_gen, stop_evt), daemon=True).start()
             overlay.show(tr("running"), "green")
@@ -561,7 +718,8 @@ def set_running(on, how=None):
             stop_evt.set()
             if how == "esc":
                 globals()["esc_flash_at"] = time.monotonic()  # roter Blitz auf der Tastatur (Klicker-Modus)
-            overlay.show(tr("esc" if how == "esc" else "stopped"), "red" if how == "esc" else "muted", 1400)
+            overlay.show(tr("esc" if how == "esc" else "time" if how == "time" else "stopped"),
+                         "red" if how == "esc" else "muted", 2500 if how == "time" else 1400)
         beep(on)
     push()
 
@@ -1274,6 +1432,14 @@ def watch_step():
     if is_locked() != shown_locked:
         shown_locked = is_locked()
         push()
+    if running and p["stop_after"] and time.monotonic() - run_started >= p["stop_after"] * 60:
+        set_running(False, "time")  # Zeitlimit erreicht
+    if p["start_at"] and not running and not recording and not picking:
+        stamp = time.strftime("%Y-%m-%d ") + p["start_at"]
+        if time.strftime("%H:%M") == p["start_at"] and stamp != globals()["last_sched"]:
+            globals()["last_sched"] = stamp  # nur einmal pro Tag und Uhrzeit
+            set_running(True)
+            overlay.show(tr("sched"), "green")
     esc = is_down(ESC)
     if esc and (running or countdown > 0):
         cancel_countdown()
@@ -1304,6 +1470,12 @@ def watch_step():
             picking = 0
             if pick_target == "fixed":
                 p["pos"], p["fixed"] = list(cursor()), True
+            elif pick_target == "color":  # Stelle + Farbe merken: diese Farbe wird abgewartet
+                x, y = cursor()
+                rgb = pixel(x, y) or (0, 0, 0)
+                p["seqmode"] = True
+                p["seq"] = (p["seq"] + [{"color": "#%02x%02x%02x" % rgb, "pos": [x, y]}])[:MAX_STEPS]
+                profiles[current] = normalize(p)
             else:  # neuer Abfolge-Schritt: Linksklick an dieser Stelle
                 p["seqmode"] = True
                 p["seq"] = (p["seq"] + [{"vk": LMB, "pos": list(cursor())}])[:MAX_STEPS]
@@ -1439,7 +1611,7 @@ class Api:
             threading.Thread(target=style_window, daemon=True).start()
 
     def set(self, key, value):
-        if key not in NUMS and key not in BOOLS:
+        if key not in NUMS and key not in BOOLS and key != "start_at":
             return
         with lock:
             p = prof()
@@ -1475,6 +1647,21 @@ class Api:
         save()
         push()
 
+    def add_step(self, raw):
+        """Beliebigen Schritt anhängen (Doppelklick, Mausrad, Kombi, Text …) – wird geprüft."""
+        if running or recording or (new := normalize_step(raw)) is None:
+            return False
+        with lock:
+            p = prof()
+            if p["hotkey"] in step_vks([new]):
+                return False  # die Ein/Aus-Taste im Schritt würde den Klicker selbst umschalten
+            p["seqmode"] = True
+            p["seq"] = (p["seq"] + [new])[:MAX_STEPS]
+            profiles[current] = normalize(p)
+        save()
+        push()
+        return True
+
     def edit_step(self, index, value):
         """Wartezeit ändern (value = ms) oder bei einem Positions-Klick die Maustaste wechseln (value = vk)."""
         if running or recording:
@@ -1484,11 +1671,13 @@ class Api:
             if not 0 <= index < len(p["seq"]) or not isinstance(p["seq"][index], dict):
                 return
             s = dict(p["seq"][index])
-            if "wait" in s:
+            if isinstance(value, dict):  # mehrere Felder auf einmal (Tempo, Wiederholungen, Toleranz …)
+                s.update({k: v for k, v in value.items() if k not in ("rec",)})
+            elif "wait" in s:
                 s["wait"] = value
             elif "pos" in s:
                 s["vk"] = value
-            if (n := normalize_step(s)) and (not ("vk" in n) or n["vk"] != p["hotkey"]):
+            if (n := normalize_step(s)) is not None and p["hotkey"] not in step_vks([n]):
                 p["seq"][index] = n
                 profiles[current] = normalize(p)
         save()
@@ -1564,8 +1753,8 @@ class Api:
     def pick_position(self, target="fixed"):
         global picking, pick_target
         if not running and not recording:
-            picking, pick_target = 1, "seq" if target == "seq" else "fixed"
-            overlay.show(tr("pick"), "blue", force=True)
+            picking, pick_target = 1, target if target in ("seq", "color") else "fixed"
+            overlay.show(tr("pick_color" if target == "color" else "pick"), "blue", force=True)
             main.minimize()
             push()
 

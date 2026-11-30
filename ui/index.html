@@ -244,8 +244,13 @@ body.running .click-at { pointer-events: none; opacity: .55; }/* Tabs + Aussehen
 .tab.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 .tab.on svg { color: var(--green); }
 #lookPage { display: none; flex-direction: column; gap: 16px; }
-body.page-look main > :not(#lookPage), body.page-light main > :not(#lightPage) { display: none; }
-body.page-look #lookPage, body.page-light #lightPage { display: flex; }
+body.page-look main > :not(#lookPage), body.page-light main > :not(#lightPage), body.page-ctrl main > :not(#ctrlPage) { display: none; }
+body.page-look #lookPage, body.page-light #lightPage, body.page-ctrl #ctrlPage { display: flex; }
+#ctrlPage { display: none; flex-direction: column; gap: 16px; }
+.ctrl-grid { grid-template-columns: 1fr 1fr; }
+.summary { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--text-2); }
+.summary b { color: var(--text); font-weight: 600; }
+.time-in { height: 32px; padding: 0 10px; border-radius: 9px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); font: 600 13px "Segoe UI Variable Text", "Segoe UI"; color-scheme: dark; }
 #lightPage { display: none; flex-direction: column; gap: 16px; }
 .light-kb .key { cursor: crosshair; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px rgba(0,0,0,.6); transition: none; }
 .light-kb .key:hover { filter: brightness(1.15); }
@@ -299,7 +304,36 @@ body.page-look #lookPage, body.page-light #lightPage { display: flex; }
 .rgb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .rgb-dev { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
 .rgb-dev .grow { flex: 1; min-width: 0; }
-.rgb-dev input[type=color] { width: 38px; height: 30px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); padding: 2px; cursor: pointer; }/* Abfolge-Werkzeuge + Schritt-Chips */
+.rgb-dev input[type=color] { width: 38px; height: 30px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); padding: 2px; cursor: pointer; }/* Schritt-Menü + Formulare */
+.step-menu-wrap { position: relative; }
+.step-menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: 330px; padding: 6px; border-radius: 12px; z-index: 5;
+  background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0,0,0,.5); display: none; }
+.step-menu.open { display: block; animation: pop .18s var(--ease); }
+.step-menu button { display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left; }
+.step-menu button:hover { background: var(--panel-3); }
+.step-menu .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--bg); color: var(--green); flex: none; }
+.step-menu b { display: block; font-weight: 600; color: var(--text); }
+.step-menu span.d { color: var(--text-3); font-size: 11.5px; }
+#mFields { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+#mFields:empty { display: none; }
+.fld label { display: block; color: var(--text-2); font-size: 12px; margin-bottom: 5px; }
+.fld input, .fld select, .fld textarea { width: 100%; height: 36px; padding: 0 10px; border-radius: 9px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line-2); font: 13px "Segoe UI Variable Text", "Segoe UI"; outline: 0; user-select: text; color-scheme: dark; }
+.fld textarea { height: 80px; padding: 8px 10px; resize: none; }
+.fld input:focus, .fld select:focus, .fld textarea:focus, .capture:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgb(var(--acc-rgb) / .12); }
+.capture { height: 44px; border-radius: 9px; background: var(--bg); border: 1px dashed var(--line-2); display: flex; align-items: center; justify-content: center;
+  gap: 6px; color: var(--text-3); outline: 0; cursor: text; }
+.capture kbd { font-size: 12px; }
+.chip .swatch { width: 12px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+.chip.click, .chip.wheel, .chip.combo, .chip.text, .chip.color { cursor: pointer; }
+.chip.wheel, .chip.combo, .chip.text { background: rgba(167,139,250,.12); color: #c4b5fd; border-color: rgba(167,139,250,.3); }
+.chip.wheel .n, .chip.combo .n, .chip.text .n { background: #a78bfa; color: #1a1033; }
+.chip.click { background: var(--amber-bg); color: var(--amber); border-color: rgba(245,165,36,.3); }
+.chip.click .n { background: var(--amber); color: #1f1300; }
+.chip.color { background: rgba(34,211,238,.1); color: #67e8f9; border-color: rgba(34,211,238,.3); }
+.chip.color .n { background: #22d3ee; color: #032a30; }
+.chip.recd { cursor: pointer; }
+/* Abfolge-Werkzeuge + Schritt-Chips */
 .seq-tools { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .tool { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 8px; color: var(--text-2);
   background: var(--bg); border: 1px solid var(--line-2); font-weight: 500; transition: .15s var(--ease); }
@@ -370,6 +404,10 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2a2 2 0 0 0-1.4 3.4A1.6 1.6 0 0 1 12 22z"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="12" cy="7" r="1.2"/><circle cx="16.5" cy="10.5" r="1.2"/></symbol>
   <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></symbol>
   <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+  <symbol id="i-scroll" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4M9.5 15.5 12 18l2.5-2.5"/></symbol>
+  <symbol id="i-dbl" viewBox="0 0 24 24"><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/><path d="M15 3.5a6 6 0 0 1 5.5 5.5"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7 6.3 9.6a7 7 0 1 0 11.4 0z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
   <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
@@ -392,6 +430,7 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
   </div>
   <nav class="tabs">
     <button class="tab on" data-page="main"><svg class="i"><use href="#i-cursor"/></svg><span>Klicker</span></button>
+    <button class="tab" data-page="ctrl"><svg class="i"><use href="#i-sliders"/></svg><span>Steuerung</span></button>
     <button class="tab" data-page="light"><svg class="i"><use href="#i-bulb"/></svg><span>Beleuchtung</span></button>
     <button class="tab" data-page="look"><svg class="i"><use href="#i-palette"/></svg><span>Aussehen</span></button>
   </nav>
@@ -466,14 +505,17 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
     </div>
     <div class="single-hint" id="singleHint">Wartezeiten, Klick-Positionen oder eine Aufnahme wie bei TinyTask? Oben auf <button class="link" id="toSeq">Abfolge</button> umschalten.</div>
     <div class="seq-tools" id="seqTools">
-      <button class="tool" id="addWait"><svg class="i"><use href="#i-clock"/></svg><span>Warten</span></button>
-      <button class="tool" id="addPos"><svg class="i"><use href="#i-target"/></svg><span>Klick-Position</span></button>
+      <div class="step-menu-wrap"><button class="tool" id="addStep"><svg class="i"><use href="#i-plus"/></svg><span>Schritt hinzufügen</span></button>
+        <div class="step-menu" id="stepMenu"></div></div>
       <button class="tool rec" id="recBtn"><span class="rec-dot"></span><span id="recText">Aufnehmen</span></button>
       <span class="tools-hint" id="toolsHint">Wie TinyTask: Maus und Tastatur aufnehmen, Esc beendet die Aufnahme</span>
     </div>
   </section>
 
-  <section class="grid">
+  <div class="summary" id="summary"><span id="summaryText"></span><button class="link" id="toCtrl">Steuerung öffnen</button></div>
+  <section id="ctrlPage">
+    <header class="top"><div><div class="eyebrow" id="ctrlEyebrow"></div><div class="title-row"><h1>Steuerung</h1></div></div></header>
+  <section class="grid ctrl-grid">
     <div class="card">
       <div class="card-title"><svg class="i"><use href="#i-gauge"/></svg>Tempo</div>
       <div class="row col">
@@ -524,7 +566,23 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
         <div><div class="label">Haltedauer</div><div class="desc">Falls Drücke fehlen</div></div>
         <div class="stepper"><button data-step="hold:-5">−</button><input id="hold" type="number" min="1"><span class="unit">ms</span><button data-step="hold:5">+</button></div>
       </div>
+      <div class="row">
+        <div><div class="label">Pixel-Versatz</div><div class="desc">Klicks an festen Stellen zufällig streuen</div></div>
+        <div class="stepper"><button data-step="pxjitter:-1">−</button><input id="pxjitter" type="number" min="0" max="30"><span class="unit">px</span><button data-step="pxjitter:1">+</button></div>
+      </div>
     </div>
+    <div class="card">
+      <div class="card-title"><svg class="i"><use href="#i-clock"/></svg>Zeitplan</div>
+      <div class="row">
+        <div><div class="label">Automatisch stoppen nach</div><div class="desc">0 = aus</div></div>
+        <div class="stepper"><button data-step="stop_after:-5">−</button><input id="stop_after" type="number" min="0" max="1440"><span class="unit">min</span><button data-step="stop_after:5">+</button></div>
+      </div>
+      <div class="row">
+        <div><div class="label">Automatisch starten um</div><div class="desc">Täglich, solange die App offen ist</div></div>
+        <div class="hotkey-box"><input type="time" id="start_at" class="time-in"><button class="ghost" id="startClear">Aus</button></div>
+      </div>
+    </div>
+  </section>
   </section>
   <section id="lookPage">
     <header class="top"><div><div class="eyebrow">Einstellungen</div><div class="title-row"><h1>Aussehen</h1></div></div></header>
@@ -599,6 +657,7 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
   <div class="modal">
     <h3 id="mTitle"></h3><p id="mText"></p>
     <input id="mInput" maxlength="40" spellcheck="false">
+    <div id="mFields"></div>
     <div class="actions"><button class="ghost" id="mCancel">Abbrechen</button><button class="primary" id="mOk"></button></div>
   </div>
 </div>
@@ -687,6 +746,28 @@ const EN = {
   "{n} Geräte gefunden. Farbe wählen und übernehmen:": "{n} devices found. Pick a color and apply:",
   "Alle in Akzentfarbe": "All in accent color", "{n} LEDs": "{n} LEDs", "Übernehmen": "Apply",
   "Farbe gesetzt": "Color set",
+  "Schritt hinzufügen": "Add step", "Steuerung": "Controls", "Steuerung öffnen": "Open controls", "Zeitplan": "Schedule",
+  "Automatisch stoppen nach": "Stop automatically after", "0 = aus": "0 = off", "Automatisch starten um": "Start automatically at",
+  "Täglich, solange die App offen ist": "Daily, while the app is open", "Pixel-Versatz": "Pixel offset",
+  "Klicks an festen Stellen zufällig streuen": "Randomly scatter clicks at fixed spots", "Profil „{n}“": "Profile “{n}”",
+  "{n} pro Sekunde": "{n} per second", "Ein/Aus: {k}": "Toggle: {k}", "stoppt nach {n} Min.": "stops after {n} min",
+  "startet um {z}": "starts at {z}", "{n}-mal": "{n} times",
+  "Pause zwischen zwei Schritten": "Pause between two steps", "Doppel-/Dreifachklick": "Double/triple click",
+  "Mehrfachklick am Mauszeiger": "Multi-click at the pointer", "Klick an fester Stelle": "Click at a fixed spot",
+  "Stelle auf dem Bildschirm wählen": "Pick a spot on the screen", "Mausrad": "Mouse wheel", "Hoch oder runter scrollen": "Scroll up or down",
+  "Tastenkombination": "Key combination", "z. B. Strg + C oder Shift + 1": "e.g. Ctrl + C or Shift + 1", "Text tippen": "Type text",
+  "Ganzen Text schreiben, z. B. „gg“": "Type a whole text, e.g. “gg”", "Warten auf Farbe": "Wait for color",
+  "Weiter, sobald an einer Stelle eine Farbe erscheint": "Continue once a color appears at a spot",
+  "Wartezeit in Millisekunden (1000 = 1 Sekunde)": "Wait time in milliseconds (1000 = 1 second)", "Maustaste": "Mouse button",
+  "Anzahl Klicks": "Number of clicks", "Einfach": "Single", "Doppelklick": "Double click", "Dreifachklick": "Triple click",
+  "Richtung": "Direction", "Nach oben": "Up", "Nach unten": "Down", "Rasten": "Notches",
+  "Tastenkombination (z. B. Strg + C)": "Key combination (e.g. Ctrl + C)", "Text, der getippt wird (Enter = neue Zeile)": "Text to type (Enter = new line)",
+  "Toleranz in % (wie genau die Farbe passen muss)": "Tolerance in % (how exactly the color must match)",
+  "Höchstens warten (Sekunden, 0 = beliebig lange)": "Wait at most (seconds, 0 = forever)", "Abspiel-Tempo": "Playback speed",
+  "0,25× (langsam)": "0.25× (slow)", "0,5×": "0.5×", "1× (normal)": "1× (normal)", "10× (sehr schnell)": "10× (very fast)",
+  "Wie oft hintereinander abspielen": "How many times in a row", "Hier klicken und Kombination drücken …": "Click here and press the combination …",
+  "Mindestens 2 Tasten, ohne Ein/Aus-Taste und Esc": "At least 2 keys, without toggle key and Esc",
+  "Dieser Schritt ist so nicht möglich": "This step isn’t possible like this", "Schritt bearbeiten": "Edit step",
   "Beleuchtung": "Lighting", "Tastatur & Maus": "Keyboard & mouse", "Vorschau": "Preview", "Muster malen": "Paint pattern",
   "Klicken oder ziehen = malen · Rechtsklick = radieren": "Click or drag = paint · Right-click = erase",
   "So sieht es auf deiner Tastatur aus": "This is how it looks on your keyboard", "Pinselfarbe": "Brush color",
@@ -771,6 +852,7 @@ function applyLang() {
   for (const [n, de, attr] of staticTexts) attr ? n.setAttribute(attr, t(de)) : n.nodeValue = n.nodeValue.replace(/\S.*\S|\S/, t(de));
   buildKeyboard(INIT.keyboards[LANG] || INIT.keyboards.de);  // Englisch = US-QWERTY, Deutsch = QWERTZ
   buildLightKb();
+  if (typeof buildStepMenu === "function" && $("#stepMenu").children.length) buildStepMenu();
   $$("#fxGrid button").forEach((b, i) => b.lastChild.textContent = t(FX[i][1]));  // Effekt-Namen in neuer Sprache
   $$("#langSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === LANG));
   $("#version").textContent = t("Version {v}", { v: INIT.version });
@@ -1038,6 +1120,7 @@ function initLight() {
 function showPage(page) {
   document.body.classList.toggle("page-look", page === "look");
   document.body.classList.toggle("page-light", page === "light");
+  document.body.classList.toggle("page-ctrl", page === "ctrl");
   $$(".tab").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
   if (page === "light" && !rgbStarted) { rgbStarted = true; api.rgb_auto(false); }  // findet/startet OpenRGB selbst
 }
@@ -1109,29 +1192,24 @@ window.render = (s) => {
   // Schritte der Abfolge
   const chips = $("#chips"); chips.innerHTML = "";
   if (!p.seq.length) chips.innerHTML = `<span class="empty">${t("Klicke Tasten an, um eine Abfolge zu bauen")}</span>`;
+  const ICONS = { wait: "#i-clock", click: "#i-dbl", wheel: "#i-scroll", combo: "#i-keyboard", text: "#i-type" };
   p.seq.forEach((st, i) => {
     if (i && p.seqmode) chips.insertAdjacentHTML("beforeend", '<span class="arrow">›</span>');
-    const c = document.createElement("span");
-    let label, icon = "", kind = "";
-    if (typeof st === "number") label = nm(st);
-    else if ("wait" in st) { kind = "wait"; icon = "#i-clock"; label = fmtMs(st.wait); c.title = t("Klicken zum Ändern"); }
-    else if ("pos" in st) { kind = "pos"; icon = "#i-target"; label = `${nm(st.vk)} · ${st.pos[0]}, ${st.pos[1]}`; c.title = t("Klicken: andere Maustaste"); }
-    else { kind = "recd"; label = t("Aufnahme {d} · {n} Aktionen", { d: fmtMs(st.dur), n: fmt(st.rec.filter((e) => e[1] === "d").length) }); }
-    c.className = "chip " + kind;
-    c.innerHTML = (p.seqmode ? `<span class="n">${i + 1}</span>` : "") + (icon ? `<svg class="i ico"><use href="${icon}"/></svg>` : "")
-      + (kind === "recd" ? '<span class="rec-dot" style="width:8px;height:8px;border-radius:50%;background:var(--red)"></span>' : "")
+    const c = document.createElement("span"), kind = stepKind(st);
+    c.className = "chip " + ({ key: "", rec: "recd" }[kind] ?? kind);
+    if (kind !== "key") c.title = t("Klicken zum Ändern");
+    c.innerHTML = (p.seqmode ? `<span class="n">${i + 1}</span>` : "")
+      + (ICONS[kind] ? `<svg class="i ico"><use href="${ICONS[kind]}"/></svg>` : "")
+      + (kind === "color" ? `<span class="swatch" style="background:${st.color}"></span>` : "")
+      + (kind === "rec" ? '<span class="rec-dot" style="width:8px;height:8px;border-radius:50%;background:var(--red)"></span>' : "")
       + `<span class="lbl"></span>`
       + (p.seqmode && i > 0 ? `<button class="mv" data-mv="-1" title="${t("Nach vorne")}"><svg class="i"><use href="#i-chevl"/></svg></button>` : "")
       + (p.seqmode && i < p.seq.length - 1 ? `<button class="mv" data-mv="1" title="${t("Nach hinten")}"><svg class="i"><use href="#i-chevr"/></svg></button>` : "")
       + (p.seqmode ? `<button class="rm" title="${t("Entfernen")}"><svg class="i"><use href="#i-x"/></svg></button>` : "");
-    c.querySelector(".lbl").textContent = label;
+    c.querySelector(".lbl").textContent = stepLabel(st);
     c.querySelector(".rm")?.addEventListener("click", (e) => { e.stopPropagation(); api.remove_step(i); });
     c.querySelectorAll(".mv").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); api.move_step(i, +b.dataset.mv); }));
-    if (kind === "wait") c.onclick = async () => {
-      const v = await dialog({ title: t("Wartezeit ändern"), text: t("In Millisekunden (1000 = 1 Sekunde)."), input: String(st.wait) });
-      if (v && +v > 0) api.edit_step(i, Math.round(+v));
-    };
-    if (kind === "pos") c.onclick = () => api.edit_step(i, { 1: 2, 2: 4, 4: 1 }[st.vk] || 1);
+    if (kind !== "key") c.onclick = () => editStep(i, st);
     chips.appendChild(c);
   });
   $("#clearSeq").style.visibility = p.seqmode && p.seq.length ? "visible" : "hidden";
@@ -1148,7 +1226,15 @@ window.render = (s) => {
   rb.classList.toggle("on", !!s.recording);
   $("#recText").textContent = t(s.recording ? "Abbrechen" : "Aufnehmen");
   // Einstellungen
-  for (const k of ["rate", "count", "hold", "jitter"]) if (document.activeElement !== $("#" + k)) $("#" + k).value = p[k];
+  for (const k of ["rate", "count", "hold", "jitter", "pxjitter", "stop_after"]) if (document.activeElement !== $("#" + k)) $("#" + k).value = p[k];
+  if (document.activeElement !== $("#start_at")) $("#start_at").value = p.start_at;
+  $("#startClear").style.visibility = p.start_at ? "visible" : "hidden";
+  $("#ctrlEyebrow").textContent = t("Profil „{n}“", { n: s.current });
+  const parts = [p.seqmode ? t("Abfolge mit {n} Schritten", { n: p.seq.length }) : t("Drückt: {k}", { k: nm(stepVk(p.seq[0])) }),
+    t("{n} pro Sekunde", { n: fmt(p.rate) }), t("Ein/Aus: {k}", { k: hk })];
+  if (p.stop_after) parts.push(t("stoppt nach {n} Min.", { n: p.stop_after }));
+  if (p.start_at) parts.push(t("startet um {z}", { z: p.start_at }));
+  $("#summaryText").textContent = parts.join("  ·  ");
   const rr = $("#rateRange"); rr.value = Math.min(p.rate, 50); rr.style.setProperty("--p", (Math.min(p.rate, 50) - 1) / 49 * 100 + "%");
   $$(".switch[data-key]").forEach((el) => el.classList.toggle("on", !!p[el.dataset.key]));
   $("#hotkey").textContent = hk;
@@ -1219,19 +1305,135 @@ function toast(text) {
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200);
 }
 
-function dialog({ title, text = "", input = null, ok = "Speichern", danger = false }) {
+function dialog({ title, text = "", input = null, ok = "Speichern", danger = false, fields = null }) {
   return new Promise((resolve) => {
-    const m = $("#modal"), inp = $("#mInput");
+    const m = $("#modal"), inp = $("#mInput"), box = $("#mFields");
     $("#mTitle").textContent = title; $("#mText").textContent = text; $("#mText").style.display = text ? "" : "none";
     inp.style.display = input === null ? "none" : ""; inp.value = input ?? "";
     $("#mOk").textContent = t(ok); $("#mOk").classList.toggle("danger", danger);
-    m.classList.add("open"); setTimeout(() => input === null ? $("#mOk").focus() : (inp.focus(), inp.select()), 50);
+    // Formular-Felder: number | select | text | textarea | capture (Tastenkombination drücken)
+    box.innerHTML = "";
+    const values = {}, getters = {};
+    for (const f of fields || []) {
+      const wrap = document.createElement("div");
+      wrap.className = "fld";
+      wrap.innerHTML = `<label></label>`;
+      wrap.querySelector("label").textContent = t(f.label);
+      let el;
+      if (f.type === "select") {
+        el = document.createElement("select");
+        for (const [v, l] of f.options) { const o = document.createElement("option"); o.value = v; o.textContent = t(l); el.appendChild(o); }
+        el.value = String(f.value);
+        getters[f.key] = () => isNaN(+el.value) ? el.value : +el.value;
+      } else if (f.type === "capture") {
+        el = document.createElement("div");
+        el.className = "capture"; el.tabIndex = 0;
+        let keys = [...(f.value || [])];
+        const show = () => el.innerHTML = keys.length ? keys.map((k) => `<kbd>${nm(k) || k}</kbd>`).join(" + ") : t("Hier klicken und Kombination drücken …");
+        show();
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" || e.key === "Enter") return;
+          e.preventDefault(); e.stopPropagation();
+          if (!e.repeat && (keys.length >= 4 || !el.dataset.live)) { keys = []; el.dataset.live = "1"; }
+          let k = e.keyCode;
+          if (k === 16) k = e.location === 2 ? 0xA1 : 0xA0;  // Shift, Strg, Alt links/rechts unterscheiden
+          if (k === 17) k = e.location === 2 ? 0xA3 : 0xA2;
+          if (k === 18) k = e.location === 2 ? 0xA5 : 0xA4;
+          if (!keys.includes(k) && NAMES[k]) keys.push(k);
+          show();
+        });
+        el.addEventListener("keyup", () => { if (!Object.keys(pressedNow).length) delete el.dataset.live; });
+        getters[f.key] = () => keys;
+      } else {
+        el = document.createElement(f.type === "textarea" ? "textarea" : "input");
+        if (f.type === "number") { el.type = "number"; el.min = f.min; el.max = f.max; }
+        el.value = f.value ?? "";
+        if (f.type !== "textarea") el.maxLength = 500;
+        getters[f.key] = () => f.type === "number" ? Math.round(+el.value || 0) : el.value;
+      }
+      wrap.appendChild(el);
+      box.appendChild(wrap);
+    }
+    m.classList.add("open");
+    setTimeout(() => (fields ? box.querySelector("input,select,textarea,.capture") : input === null ? $("#mOk") : inp)?.focus(), 50);
     const done = (v) => { m.classList.remove("open"); $("#mOk").onclick = $("#mCancel").onclick = inp.onkeydown = m.onclick = null; resolve(v); };
-    $("#mOk").onclick = () => done(input === null ? true : inp.value.trim() || null);
+    $("#mOk").onclick = () => {
+      if (fields) { for (const [k, g] of Object.entries(getters)) values[k] = g(); return done(values); }
+      done(input === null ? true : inp.value.trim() || null);
+    };
     $("#mCancel").onclick = () => done(null);
     m.onclick = (e) => e.target === m && done(null);
     inp.onkeydown = (e) => { if (e.key === "Enter") $("#mOk").click(); if (e.key === "Escape") done(null); };
   });
+}
+const pressedNow = {};
+window.addEventListener("keydown", (e) => pressedNow[e.keyCode] = 1, true);
+window.addEventListener("keyup", (e) => delete pressedNow[e.keyCode], true);
+
+// ---------- Schritt-Arten: Menü, Beschriftung, Bearbeiten ----------
+const MOUSE_OPTS = [[1, "Linksklick"], [2, "Rechtsklick"], [4, "Mittelklick"]];
+const SPEEDS = [[0.25, "0,25× (langsam)"], [0.5, "0,5×"], [1, "1× (normal)"], [2, "2×"], [5, "5×"], [10, "10× (sehr schnell)"]];
+const STEP_FORMS = {
+  wait: (s) => [{ key: "wait", label: "Wartezeit in Millisekunden (1000 = 1 Sekunde)", type: "number", min: 1, max: 3600000, value: s?.wait ?? 500 }],
+  click: (s) => [{ key: "vk", label: "Maustaste", type: "select", options: MOUSE_OPTS, value: s?.vk ?? 1 },
+    { key: "n", label: "Anzahl Klicks", type: "select", options: [[1, "Einfach"], [2, "Doppelklick"], [3, "Dreifachklick"]], value: s?.n ?? 2 }],
+  wheel: (s) => [{ key: "dir", label: "Richtung", type: "select", options: [[1, "Nach oben"], [-1, "Nach unten"]], value: s ? Math.sign(s.wheel) : -1 },
+    { key: "steps", label: "Rasten", type: "number", min: 1, max: 50, value: s ? Math.abs(s.wheel) : 3 }],
+  combo: (s) => [{ key: "combo", label: "Tastenkombination (z. B. Strg + C)", type: "capture", value: s?.combo }],
+  text: (s) => [{ key: "text", label: "Text, der getippt wird (Enter = neue Zeile)", type: "textarea", value: s?.text ?? "" }],
+  color: (s) => [{ key: "tol", label: "Toleranz in % (wie genau die Farbe passen muss)", type: "number", min: 0, max: 100, value: s?.tol ?? 10 },
+    { key: "timeout", label: "Höchstens warten (Sekunden, 0 = beliebig lange)", type: "number", min: 0, max: 3600, value: s?.timeout ?? 0 }],
+  rec: (s) => [{ key: "speed", label: "Abspiel-Tempo", type: "select", options: SPEEDS, value: s?.speed ?? 1 },
+    { key: "times", label: "Wie oft hintereinander abspielen", type: "number", min: 1, max: 100, value: s?.times ?? 1 }],
+};
+const fromForm = {  // Formularwerte -> Schritt
+  wait: (v) => ({ wait: v.wait }), click: (v) => ({ vk: v.vk, n: v.n }), wheel: (v) => ({ wheel: v.dir * Math.max(1, v.steps) }),
+  combo: (v) => ({ combo: v.combo }), text: (v) => ({ text: v.text }), color: (v) => ({ tol: v.tol, timeout: v.timeout }),
+  rec: (v) => ({ speed: v.speed, times: v.times }),
+};
+const STEP_MENU = [
+  ["wait", "#i-clock", "Warten", "Pause zwischen zwei Schritten"],
+  ["click", "#i-dbl", "Doppel-/Dreifachklick", "Mehrfachklick am Mauszeiger"],
+  ["pos", "#i-target", "Klick an fester Stelle", "Stelle auf dem Bildschirm wählen"],
+  ["wheel", "#i-scroll", "Mausrad", "Hoch oder runter scrollen"],
+  ["combo", "#i-keyboard", "Tastenkombination", "z. B. Strg + C oder Shift + 1"],
+  ["text", "#i-type", "Text tippen", "Ganzen Text schreiben, z. B. „gg“"],
+  ["color", "#i-drop", "Warten auf Farbe", "Weiter, sobald an einer Stelle eine Farbe erscheint"],
+];
+function stepKind(st) {
+  if (typeof st === "number") return "key";
+  for (const k of ["wait", "color", "wheel", "combo", "text", "rec"]) if (k in st) return k;
+  return "click";
+}
+function stepLabel(st) {
+  const k = stepKind(st);
+  if (k === "key") return nm(st);
+  if (k === "wait") return fmtMs(st.wait);
+  if (k === "click") return (st.n > 1 ? `${st.n}× ` : "") + nm(st.vk) + (st.pos ? ` · ${st.pos[0]}, ${st.pos[1]}` : "");
+  if (k === "wheel") return `${t("Mausrad")} ${st.wheel > 0 ? "↑" : "↓"} ${Math.abs(st.wheel)}`;
+  if (k === "combo") return st.combo.map(nm).join(" + ");
+  if (k === "text") { const s = st.text.length > 18 ? st.text.slice(0, 17) + "…" : st.text; return (LANG === "en" ? `“${s}”` : `„${s}“`).replace(/\n/g, "↵"); }
+  if (k === "color") return t("Warten auf Farbe") + ` · ${st.pos[0]}, ${st.pos[1]}`;
+  return t("Aufnahme {d} · {n} Aktionen", { d: fmtMs(st.dur), n: fmt(st.rec.filter((e) => e[1] === "d").length) })
+    + (st.speed !== 1 ? ` · ${String(st.speed).replace(".", LANG === "en" ? "." : ",")}×` : "") + (st.times > 1 ? ` · ${t("{n}-mal", { n: st.times })}` : "");
+}
+function buildStepMenu() {
+  $("#stepMenu").innerHTML = STEP_MENU.map(([k, ic, n, d]) => `<button data-k="${k}"><span class="ic"><svg class="i"><use href="${ic}"/></svg></span><span><b>${t(n)}</b><span class="d">${t(d)}</span></span></button>`).join("");
+  $$("#stepMenu button").forEach((b) => b.onclick = () => addStep(b.dataset.k));
+}
+async function addStep(kind) {
+  $("#stepMenu").classList.remove("open");
+  if (kind === "pos") return api.pick_position("seq");
+  if (kind === "color") return api.pick_position("color");
+  const v = await dialog({ title: t(STEP_MENU.find((m) => m[0] === kind)[2]), fields: STEP_FORMS[kind](), ok: "Hinzufügen" });
+  if (!v) return;
+  if (!(await api.add_step(fromForm[kind](v)))) toast(t(kind === "combo" ? "Mindestens 2 Tasten, ohne Ein/Aus-Taste und Esc" : "Dieser Schritt ist so nicht möglich"));
+}
+async function editStep(i, st) {
+  const kind = stepKind(st);
+  if (kind === "key") return;
+  const v = await dialog({ title: t("Schritt bearbeiten"), fields: STEP_FORMS[kind](st) });
+  if (v) api.edit_step(i, fromForm[kind](v));
 }
 
 async function rename() {
@@ -1264,7 +1466,7 @@ window.addEventListener("pywebviewready", async () => {
   $$("#seqSeg button").forEach((b) => b.onclick = () => setVal("seqmode", b.dataset.v === "1"));
   $$("#modeSeg button").forEach((b) => b.onclick = () => setVal("holdmode", b.dataset.v === "1"));
   $$(".switch[data-key]").forEach((el) => el.onclick = () => setVal(el.dataset.key, !S.p[el.dataset.key]));
-  for (const k of ["rate", "count", "hold", "jitter"]) {
+  for (const k of ["rate", "count", "hold", "jitter", "pxjitter", "stop_after"]) {
     $("#" + k).addEventListener("change", (e) => setVal(k, +e.target.value || 0));
     $("#" + k).addEventListener("keydown", (e) => e.key === "Enter" && e.target.blur());
   }
@@ -1304,11 +1506,12 @@ window.addEventListener("pywebviewready", async () => {
     b.reset = setTimeout(() => { b.className = "check-upd"; txt.textContent = t("Nach Updates suchen"); }, 3500);
   };
   // Abfolge-Werkzeuge
-  $("#addWait").onclick = async () => {
-    const v = await dialog({ title: t("Wartezeit hinzufügen"), text: t("In Millisekunden (1000 = 1 Sekunde)."), input: "500", ok: "Hinzufügen" });
-    if (v && +v > 0) api.add_wait(Math.round(+v));
-  };
-  $("#addPos").onclick = () => api.pick_position("seq");
+  buildStepMenu();
+  $("#addStep").onclick = (e) => { e.stopPropagation(); $("#stepMenu").classList.toggle("open"); };
+  document.addEventListener("click", (e) => { if (!e.target.closest(".step-menu-wrap")) $("#stepMenu").classList.remove("open"); });
+  $("#start_at").addEventListener("change", (e) => api.set("start_at", e.target.value));
+  $("#startClear").onclick = () => api.set("start_at", "");
+  $("#toCtrl").onclick = () => showPage("ctrl");
   $("#recBtn").onclick = () => api.record(!S.recording);
   // Profile teilen
   $("#exportBtn").onclick = async () => { if ((await api.export_profile()) === "ok") toast(t("Profil exportiert")); };
