@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Auto-Klicker</title>
+<style>
+:root {
+  --bg: #0e0f13; --side: #121318; --panel: #16181d; --panel-2: #1c1f25; --panel-3: #23262e;
+  --line: rgba(255,255,255,.065); --line-2: rgba(255,255,255,.11);
+  --text: #eceef2; --text-2: #a3a9b6; --text-3: #6b7180;
+  --green: #3ddc97; --green-bg: rgba(61,220,151,.12); --red: #f2555a; --red-bg: rgba(242,85,90,.12);
+  --amber: #f5a524; --amber-bg: rgba(245,165,36,.12); --blue: #6ea8ff; --blue-bg: rgba(110,168,255,.12);
+  --radius: 14px; --ease: cubic-bezier(.2,.8,.2,1);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px; color: var(--text); color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: var(--bg); overflow: hidden; user-select: none; }
+body { display: grid; grid-template-columns: 236px 1fr; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+kbd { font: 600 11px "Segoe UI Variable Text", "Segoe UI"; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.07);
+  border: 1px solid var(--line-2); border-bottom-width: 2px; color: var(--text); white-space: nowrap; }
+
+/* ---------- Seitenleiste ---------- */
+.sidebar { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px; min-height: 0; }
+.brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 22px; }
+.logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #0b1a12;
+  background: linear-gradient(140deg, #5ef0b0, #2bb57c); box-shadow: 0 6px 18px rgba(61,220,151,.25), inset 0 1px 0 rgba(255,255,255,.4); }
+.logo svg { width: 18px; height: 18px; stroke-width: 2.2; fill: #0b1a12; }
+.logo-img { width: 38px; height: 38px; filter: drop-shadow(0 6px 14px rgba(61,220,151,.28)); }
+.update { padding: 13px; border-radius: 12px; background: linear-gradient(160deg, rgba(110,168,255,.16), rgba(110,168,255,.05));
+  border: 1px solid rgba(110,168,255,.3); display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; animation: pop .3s var(--ease); }
+.update[hidden] { display: none; }
+.update-head { display: flex; align-items: center; gap: 8px; color: var(--blue); }
+.update-head b { color: var(--text); font-weight: 600; flex: 1; }
+.update-ver { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: var(--blue-bg); color: var(--blue); }
+.update-text { color: var(--text-2); font-size: 12px; line-height: 1.4; }
+.update .bar { height: 5px; border-radius: 3px; background: var(--panel-3); overflow: hidden; display: none; }
+.update .bar div { height: 100%; width: 0; background: var(--blue); border-radius: 3px; transition: width .2s; }
+.update.loading .bar { display: block; } .update.loading .update-btn { display: none; }
+.update-btn { justify-content: center; height: 32px; padding: 0 12px; font-size: 12.5px;
+  background: linear-gradient(180deg, #82b4ff, #5b95f0); color: #06122a; box-shadow: 0 6px 18px rgba(110,168,255,.25), inset 0 1px 0 rgba(255,255,255,.35); }
+.lang { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 6px; color: var(--text-3); font-size: 12px; }
+.lang .seg button { height: 24px; padding: 0 9px; font-size: 12px; }
+.brand-name { font-weight: 650; font-size: 14px; letter-spacing: -.01em; }
+.brand-sub { color: var(--text-3); font-size: 11.5px; margin-top: 1px; }
+.side-label { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.icon-btn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); transition: .15s var(--ease); }
+.icon-btn:hover { background: var(--panel-3); color: var(--text); }
+.icon-btn.danger:hover { background: var(--red-bg); color: var(--red); }
+#profileList { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
+.profile { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; color: var(--text-2);
+  text-align: left; transition: background .15s var(--ease), color .15s; position: relative; }
+.profile:hover { background: rgba(255,255,255,.04); color: var(--text); }
+.profile.active { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.avatar { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 650; font-size: 12px;
+  background: var(--panel-3); color: var(--text-2); flex: none; }
+.profile.active .avatar { background: var(--green-bg); color: var(--green); }
+.profile .pname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile .live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+.add-profile { margin-top: 6px; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; color: var(--text-3); }
+.add-profile:hover { color: var(--text); background: rgba(255,255,255,.04); }
+.add-profile .avatar { background: transparent; border: 1px dashed var(--line-2); color: var(--text-3); }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; }
+.note { display: flex; gap: 10px; padding: 11px 12px; border-radius: 11px; background: var(--panel); border: 1px solid var(--line);
+  color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.note b { display: block; color: var(--text); font-weight: 600; margin-bottom: 1px; }
+.note svg { margin-top: 2px; }
+.note.red svg { color: var(--red); } .note.amber svg { color: var(--amber); }
+
+/* ---------- Hauptbereich ---------- */
+main { overflow-y: auto; padding: 22px 30px 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+main::-webkit-scrollbar { width: 10px; } main::-webkit-scrollbar-thumb { background: var(--panel-3); border-radius: 10px; border: 3px solid var(--bg); }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.eyebrow { color: var(--text-3); font-size: 12px; font-weight: 500; margin-bottom: 3px; }
+.title-row { display: flex; align-items: center; gap: 10px; }
+h1 { font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 26px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
+.title-actions { display: flex; gap: 2px; opacity: .0; transition: opacity .2s; }
+.top:hover .title-actions { opacity: 1; }
+.top-right { display: flex; align-items: center; gap: 12px; }
+.status { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 10px; font-weight: 550;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text-2); transition: .25s var(--ease); font-variant-numeric: tabular-nums; }
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.status.green { color: var(--green); background: var(--green-bg); border-color: rgba(61,220,151,.25); }
+.status.green .dot { background: var(--green); animation: pulse 1.4s infinite; }
+.status.amber { color: var(--amber); background: var(--amber-bg); border-color: rgba(245,165,36,.25); }
+.status.amber .dot { background: var(--amber); }
+.status.blue { color: var(--blue); background: var(--blue-bg); border-color: rgba(110,168,255,.25); }
+.status.blue .dot { background: var(--blue); animation: pulse 1.4s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.primary { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 8px 0 16px; border-radius: 10px; font-weight: 600;
+  background: linear-gradient(180deg, #47e3a0, #2fc786); color: #07160e; box-shadow: 0 6px 20px rgba(61,220,151,.22), inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform .12s var(--ease), filter .15s, box-shadow .2s; }
+.primary:hover { filter: brightness(1.06); } .primary:active { transform: scale(.98); }
+.primary kbd { background: rgba(0,0,0,.14); border-color: rgba(0,0,0,.18); color: #07160e; }
+.primary.stop { background: linear-gradient(180deg, #f76a6e, #e0474c); color: #fff; box-shadow: 0 6px 20px rgba(242,85,90,.25), inset 0 1px 0 rgba(255,255,255,.25); }
+.primary.stop kbd { color: #fff; background: rgba(0,0,0,.15); }
+.primary.wait { background: var(--panel-3); color: var(--text); box-shadow: none; }
+.primary.wait kbd { color: var(--text); background: rgba(255,255,255,.06); border-color: var(--line-2); }
+.primary svg.i { fill: currentColor; stroke: none; width: 14px; height: 14px; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px rgba(0,0,0,.18); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.card-title { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13.5px; }
+.card-title svg { color: var(--text-3); }
+.hint { color: var(--text-3); font-weight: 400; font-size: 12px; margin-left: 6px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.seg button { height: 28px; padding: 0 12px; border-radius: 7px; color: var(--text-2); font-weight: 500; transition: .18s var(--ease); white-space: nowrap; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--panel-3); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.3), inset 0 0 0 1px var(--line-2); }
+
+/* Tastatur */
+.devices { display: flex; gap: 22px; align-items: center; }
+.kb { position: relative; flex: 1; aspect-ratio: 23 / 6.25; --u: 34px; }
+.key { position: absolute; border-radius: calc(var(--u) * .2); display: grid; place-items: center;
+  font-size: calc(var(--u) * .3); font-weight: 500; color: var(--text-2); letter-spacing: -.01em;
+  background: linear-gradient(180deg, #23262d, #1d2026); border: 1px solid rgba(255,255,255,.055);
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.25);
+  transition: background .15s, color .15s, border-color .15s, box-shadow .2s, transform .1s; }
+.key.small { font-size: calc(var(--u) * .27); }
+.key:hover { background: linear-gradient(180deg, #2b2f37, #252830); color: var(--text); }
+.key:active { transform: translateY(1px); }
+.key.sel, .mb.sel { background: linear-gradient(180deg, rgba(61,220,151,.22), rgba(61,220,151,.13)); color: var(--green);
+  border-color: rgba(61,220,151,.55); box-shadow: 0 0 0 1px rgba(61,220,151,.25), 0 0 18px rgba(61,220,151,.18); }
+.key.hot, .mb.hot { background: linear-gradient(180deg, rgba(245,165,36,.22), rgba(245,165,36,.12)); color: var(--amber);
+  border-color: rgba(245,165,36,.55); box-shadow: 0 0 0 1px rgba(245,165,36,.2), 0 0 18px rgba(245,165,36,.15); }
+.key.esc { color: var(--red); border-color: rgba(242,85,90,.35); background: linear-gradient(180deg, rgba(242,85,90,.14), rgba(242,85,90,.07)); cursor: not-allowed; }
+.badge { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: var(--green); color: #07160e; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--panel); }
+body.capture .key:not(.esc):hover, body.capture .mb:not(.l):hover { border-color: var(--blue); color: var(--blue); }
+
+/* Maus */
+.mouse-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 6px 0 4px; }
+.mouse { position: relative; width: 118px; height: 182px; }
+.mbody { position: absolute; inset: 0; border-radius: 59px 59px 54px 54px / 66px 66px 58px 58px;
+  background: linear-gradient(180deg, #1f2228, #191b20); border: 1px solid rgba(255,255,255,.06); box-shadow: inset 0 -3px 0 rgba(0,0,0,.3), 0 10px 24px rgba(0,0,0,.3); }
+.mb { position: absolute; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--text-3);
+  background: linear-gradient(180deg, #262a31, #20232a); border: 1px solid rgba(255,255,255,.06); transition: .15s; }
+.mb:hover { color: var(--text); background: linear-gradient(180deg, #2d3139, #262930); }
+.mb.l { left: 0; top: 0; width: 58px; height: 80px; border-radius: 59px 4px 6px 6px / 66px 4px 6px 6px; }
+.mb.r { right: 0; top: 0; width: 58px; height: 80px; border-radius: 4px 59px 6px 6px / 4px 66px 6px 6px; }
+.mb.m { left: 50%; top: 22px; width: 14px; height: 32px; margin-left: -7px; border-radius: 7px; background: #31353e; z-index: 1; }
+.mb.s { left: -9px; width: 12px; height: 26px; border-radius: 6px 3px 3px 6px; }
+.mb.s1 { top: 104px; } .mb.s2 { top: 74px; }
+.mouse-label { color: var(--text-3); font-size: 11.5px; }
+
+.seq-bar { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); min-height: 48px; }
+.seq-label { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 9px; border-radius: 8px; font-weight: 550;
+  background: var(--green-bg); color: var(--green); border: 1px solid rgba(61,220,151,.25); animation: pop .25s var(--ease); }
+.chip .n { font-size: 10.5px; font-weight: 700; color: #07160e; background: var(--green); border-radius: 5px; padding: 0 5px; line-height: 16px; }
+.chip button { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; color: inherit; opacity: .6; }
+.chip button:hover { opacity: 1; background: rgba(255,255,255,.08); }
+.chip button svg { width: 12px; height: 12px; }
+.arrow { color: var(--text-3); }
+.empty { color: var(--text-3); }
+@keyframes pop { from { transform: scale(.9); opacity: 0; } }
+.ghost { height: 30px; padding: 0 12px; border-radius: 8px; color: var(--text-2); border: 1px solid var(--line-2); font-weight: 500; transition: .15s; white-space: nowrap; }
+.ghost:hover { color: var(--text); background: var(--panel-3); }
+.ghost.accent { color: var(--blue); border-color: rgba(110,168,255,.35); background: var(--blue-bg); }
+
+/* Einstellungen */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.grid .card { padding: 18px 20px 8px; }
+.grid .card-title { margin-bottom: 6px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.card-title + .row { border-top: 0; }
+.row.col { flex-direction: column; align-items: stretch; gap: 10px; }
+.row-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.label { font-weight: 550; color: var(--text); }
+.desc { color: var(--text-3); font-size: 12px; margin-top: 2px; line-height: 1.4; }
+.row.disabled .label { color: var(--text-3); } .row.disabled .stepper { opacity: .4; pointer-events: none; }
+.switch { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--panel-3); border: 1px solid var(--line-2); flex: none; transition: .2s var(--ease); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #c9ced8;
+  box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: .22s var(--ease); }
+.switch.on { background: var(--green); border-color: var(--green); }
+.switch.on::after { left: 18px; background: #fff; }
+.stepper { display: flex; align-items: center; height: 32px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line-2); flex: none; transition: border-color .15s; }
+.stepper:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+.stepper button { width: 28px; height: 100%; color: var(--text-3); font-size: 15px; }
+.stepper button:hover { color: var(--text); }
+.stepper input { width: 58px; height: 100%; background: none; border: 0; outline: 0; color: var(--text); font: 600 13px "Segoe UI Variable Text", "Segoe UI";
+  text-align: center; font-variant-numeric: tabular-nums; }
+.stepper .unit { color: var(--text-3); font-size: 11.5px; padding-right: 10px; margin-left: -6px; }
+input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.range { -webkit-appearance: none; width: 100%; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--green) var(--p, 10%), var(--panel-3) var(--p, 10%)); outline: none; }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 0;
+  box-shadow: 0 0 0 4px rgba(61,220,151,.25), 0 2px 6px rgba(0,0,0,.4); cursor: pointer; }
+.scale { display: flex; justify-content: space-between; color: var(--text-3); font-size: 11px; margin-top: -2px; }
+.hotkey-box { display: flex; align-items: center; gap: 8px; }
+.hotkey-box kbd { font-size: 12px; padding: 4px 10px; color: var(--amber); border-color: rgba(245,165,36,.35); background: var(--amber-bg); }
+.pos { font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 550; }
+
+/* Dialog + Hinweis */
+.modal-back { position: fixed; inset: 0; background: rgba(5,6,8,.6); backdrop-filter: blur(4px); display: grid; place-items: center;
+  opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 10; }
+.modal-back.open { opacity: 1; pointer-events: auto; }
+.modal { width: 380px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 16px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.5);
+  transform: translateY(8px) scale(.98); transition: transform .22s var(--ease); }
+.modal-back.open .modal { transform: none; }
+.modal h3 { font-size: 16px; font-weight: 650; }
+.modal p { color: var(--text-2); margin-top: 6px; line-height: 1.5; }
+.modal input { width: 100%; margin-top: 14px; height: 38px; padding: 0 12px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line-2);
+  color: var(--text); font: 13px "Segoe UI Variable Text", "Segoe UI"; outline: 0; user-select: text; }
+.modal input:focus { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+.modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.modal .actions .primary { padding: 0 16px; height: 34px; }
+.modal .actions .ghost { height: 34px; }
+.modal .primary.danger { background: linear-gradient(180deg, #f76a6e, #e0474c); color: #fff; box-shadow: none; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); opacity: 0; transition: .25s var(--ease);
+  background: var(--panel-3); border: 1px solid var(--line-2); padding: 10px 16px; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.4); z-index: 20; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.running .kb, body.running .mouse, body.running .seq-bar button, body.running .seg { pointer-events: none; opacity: .55; transition: opacity .2s; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/></symbol>
+</svg>
+
+<aside class="sidebar">
+  <div class="brand">
+    <img class="logo-img" src="logo.png" alt="">
+    <div><div class="brand-name">Auto-Klicker</div><div class="brand-sub" id="version"></div></div>
+  </div>
+  <div class="side-label">Profile</div>
+  <nav id="profileList"></nav>
+  <button class="add-profile" id="addProfile"><span class="avatar"><svg class="i" style="width:13px;height:13px"><use href="#i-plus"/></svg></span>Neues Profil</button>
+  <div class="side-foot">
+    <div class="update" id="update" hidden>
+      <div class="update-head"><svg class="i"><use href="#i-download"/></svg><b>Update verfügbar</b><span class="update-ver" id="updVer"></span></div>
+      <div class="update-text" id="updText"></div>
+      <div class="bar" id="updBar"><div></div></div>
+      <button class="primary update-btn" id="updBtn"></button>
+    </div>
+    <div class="lang"><span>Sprache</span><div class="seg" id="langSeg"><button data-v="de">Deutsch</button><button data-v="en">English</button></div></div>
+    <div class="note red"><svg class="i"><use href="#i-shield"/></svg><div><b>Not-Aus</b>Esc stoppt sofort, egal was eingestellt ist.</div></div>
+    <div class="note amber"><svg class="i"><use href="#i-lock"/></svg><div><b>Auto-Sperre</b><span id="lockNote"></span></div></div>
+  </div>
+</aside>
+
+<main>
+  <header class="top">
+    <div>
+      <div class="eyebrow">Aktives Profil</div>
+      <div class="title-row">
+        <h1 id="profileName"></h1>
+        <div class="title-actions">
+          <button class="icon-btn" id="renameBtn" title="Umbenennen"><svg class="i"><use href="#i-pencil"/></svg></button>
+          <button class="icon-btn" id="dupBtn" title="Duplizieren"><svg class="i"><use href="#i-copy"/></svg></button>
+          <button class="icon-btn danger" id="deleteBtn" title="Löschen"><svg class="i"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Bereit</span></div>
+      <button class="primary" id="runBtn"><svg class="i"><use id="runIcon" href="#i-play"/></svg><span id="runText">Starten</span><kbd id="runKbd"></kbd></button>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="card-title"><svg class="i"><use href="#i-keyboard"/></svg>Eingabe<span class="hint" id="inputHint"></span></div>
+      <div class="seg" id="seqSeg"><button data-v="0">Einzelne Taste</button><button data-v="1">Abfolge</button></div>
+    </div>
+    <div class="devices">
+      <div class="kb" id="kb"></div>
+      <div class="mouse-wrap">
+        <div class="mouse" id="mouse">
+          <div class="mbody"></div>
+          <button class="mb l" data-vk="1">L</button><button class="mb r" data-vk="2">R</button>
+          <button class="mb m" data-vk="4"></button>
+          <button class="mb s s2" data-vk="6"></button><button class="mb s s1" data-vk="5"></button>
+        </div>
+        <div class="mouse-label">Maus</div>
+      </div>
+    </div>
+    <div class="seq-bar">
+      <span class="seq-label">Wird gedrückt</span>
+      <div class="chips" id="chips"></div>
+      <button class="ghost" id="clearSeq">Leeren</button>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <div class="card-title"><svg class="i"><use href="#i-gauge"/></svg>Tempo</div>
+      <div class="row col">
+        <div class="row-head">
+          <div><div class="label">Drücke pro Sekunde</div><div class="desc">Wie schnell gedrückt wird</div></div>
+          <div class="stepper"><button data-step="rate:-1">−</button><input id="rate" type="number" min="1" max="1000"><button data-step="rate:1">+</button></div>
+        </div>
+        <input class="range" id="rateRange" type="range" min="1" max="50">
+        <div class="scale"><span>1</span><span>25</span><span>50+</span></div>
+      </div>
+      <div class="row">
+        <div><div class="label">Wiederholungen</div><div class="desc">0 = endlos</div></div>
+        <div class="stepper"><button data-step="count:-10">−</button><input id="count" type="number" min="0"><button data-step="count:10">+</button></div>
+      </div>
+      <div class="row">
+        <div><div class="label">Haltedauer</div><div class="desc">Falls Drücke fehlen</div></div>
+        <div class="stepper"><button data-step="hold:-5">−</button><input id="hold" type="number" min="1"><span class="unit">ms</span><button data-step="hold:5">+</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><svg class="i"><use href="#i-power"/></svg>Aktivierung</div>
+      <div class="row">
+        <div><div class="label">Ein/Aus-Taste</div><div class="desc">Wirkt auch im Spiel</div></div>
+        <div class="hotkey-box"><kbd id="hotkey"></kbd><button class="ghost" id="captureBtn">Ändern</button></div>
+      </div>
+      <div class="row">
+        <div><div class="label">Modus</div><div class="desc" id="modeDesc"></div></div>
+        <div class="seg" id="modeSeg"><button data-v="0">Umschalten</button><button data-v="1">Halten</button></div>
+      </div>
+      <div class="row">
+        <div><div class="label">Ton</div><div class="desc">Beim Ein- und Ausschalten</div></div>
+        <button class="switch" data-key="sound"></button>
+      </div>
+      <div class="row">
+        <div><div class="label">Einblendung</div><div class="desc">Status oben am Bildschirm</div></div>
+        <button class="switch" data-key="overlay"></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><svg class="i"><use href="#i-sliders"/></svg>Verhalten</div>
+      <div class="row">
+        <div><div class="label">Zufälliger Abstand</div><div class="desc">Wirkt menschlicher</div></div>
+        <button class="switch" data-key="random"></button>
+      </div>
+      <div class="row" id="jitterRow">
+        <div><div class="label">Schwankung</div><div class="desc" id="jitterDesc"></div></div>
+        <div class="stepper"><button data-step="jitter:-5">−</button><input id="jitter" type="number" min="1" max="90"><span class="unit">%</span><button data-step="jitter:5">+</button></div>
+      </div>
+      <div class="row">
+        <div><div class="label">Feste Mausposition</div><div class="desc">Klickt immer an einer Stelle</div></div>
+        <button class="switch" data-key="fixed"></button>
+      </div>
+      <div class="row">
+        <div><div class="label">Position</div><div class="desc pos" id="pos"></div></div>
+        <button class="ghost" id="pickBtn">Wählen</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-back" id="modal">
+  <div class="modal">
+    <h3 id="mTitle"></h3><p id="mText"></p>
+    <input id="mInput" maxlength="40" spellcheck="false">
+    <div class="actions"><button class="ghost" id="mCancel">Abbrechen</button><button class="primary" id="mOk"></button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+let S = null, NAMES = {}, keyEls = {}, api = null, LANG = "de", INIT = null;
+
+// Deutsch ist die Grundsprache; EN übersetzt jeden deutschen Text 1:1.
+const EN = {
+  "Profile": "Profiles", "Neues Profil": "New profile", "Not-Aus": "Emergency stop",
+  "Esc stoppt sofort, egal was eingestellt ist.": "Esc stops instantly, whatever the settings.",
+  "Auto-Sperre": "Auto-lock", "Aktives Profil": "Active profile", "Eingabe": "Input", "Einzelne Taste": "Single key",
+  "Abfolge": "Sequence", "Maus": "Mouse", "Wird gedrückt": "Pressing", "Leeren": "Clear", "Tempo": "Speed",
+  "Drücke pro Sekunde": "Presses per second", "Wie schnell gedrückt wird": "How fast to press",
+  "Wiederholungen": "Repetitions", "0 = endlos": "0 = endless", "Haltedauer": "Hold time",
+  "Falls Drücke fehlen": "If presses get missed", "Aktivierung": "Activation", "Ein/Aus-Taste": "Toggle key",
+  "Wirkt auch im Spiel": "Works in games too", "Ändern": "Change", "Modus": "Mode", "Umschalten": "Toggle",
+  "Halten": "Hold", "Ton": "Sound", "Beim Ein- und Ausschalten": "When switching on and off",
+  "Einblendung": "Overlay", "Status oben am Bildschirm": "Status at the top of the screen", "Verhalten": "Behavior",
+  "Zufälliger Abstand": "Random interval", "Wirkt menschlicher": "Looks more human", "Schwankung": "Variation",
+  "Feste Mausposition": "Fixed mouse position", "Klickt immer an einer Stelle": "Always clicks the same spot",
+  "Position": "Position", "Wählen": "Pick", "Abbrechen": "Cancel", "Auto-Klicker": "Auto Clicker",
+  "Umbenennen": "Rename", "Duplizieren": "Duplicate", "Löschen": "Delete", "Sprache": "Language",
+  "Update verfügbar": "Update available", "Jetzt aktualisieren": "Update now", "Nochmal versuchen": "Try again",
+  "Neue Funktionen und Verbesserungen. Deine Einstellungen bleiben erhalten.": "New features and fixes. Your settings are kept.",
+  "Wird heruntergeladen … {n} %": "Downloading … {n} %",
+  "Download fehlgeschlagen. Bitte Internetverbindung prüfen.": "Download failed. Please check your connection.",
+  "Bereit": "Ready", "Läuft": "Running", "Startet in {n} …": "Starting in {n} …",
+  "Drücke die neue Ein/Aus-Taste …": "Press the new toggle key …",
+  "Klicke auf die gewünschte Stelle …": "Click the spot you want …",
+  "Gesperrt – klicke hier zum Entsperren": "Locked – click here to unlock", "Starten": "Start", "Stoppen": "Stop",
+  "Drücke eine Taste oder klicke sie hier an · Esc bricht ab": "Press a key or click it here · Esc cancels",
+  "Klick = Taste anhängen · Rechtsklick = Ein/Aus-Taste": "Click = add key · Right-click = toggle key",
+  "Klick = Taste wählen · Rechtsklick = Ein/Aus-Taste": "Click = choose key · Right-click = toggle key",
+  "Klicke Tasten an, um eine Abfolge zu bauen": "Click keys to build a sequence", "Entfernen": "Remove",
+  "Nur solange gehalten": "Only while held", "An/Aus per Druck": "Press = on / off",
+  "Abstand {a}–{b} ms": "Interval {a}–{b} ms", "Wird gewählt …": "Picking …", "Noch nicht gewählt": "Not set",
+  "Version {v}": "Version {v}",
+  "Nach {n} Min. ohne Benutzung reagiert die Ein/Aus-Taste erst wieder, wenn du die App öffnest.":
+    "After {n} min without use, the toggle key only works again once you open the app.",
+  "Profil umbenennen": "Rename profile", "Profil umbenannt": "Profile renamed",
+  "Diesen Namen gibt es schon": "That name already exists", "Startet mit den Standard-Einstellungen.": "Starts with default settings.",
+  "Profil „{n}“ erstellt": "Profile “{n}” created", "Profil duplizieren": "Duplicate profile", "{n} (Kopie)": "{n} (copy)",
+  "Profil dupliziert": "Profile duplicated", "„{n}“ löschen?": "Delete “{n}”?",
+  "Das Profil und alle seine Einstellungen werden entfernt.": "The profile and all its settings will be removed.",
+  "Profil gelöscht": "Profile deleted", "Speichern": "Save",
+  "Not-Aus – kann nicht ausgewählt werden": "Emergency stop – can’t be selected",
+  // Tastennamen
+  "Leertaste": "Space", "Strg": "Ctrl", "Entf": "Del", "Einfg": "Ins", "Pos1": "Home", "Ende": "End",
+  "Bild↑": "PgUp", "Bild↓": "PgDn", "Menü": "Menu", "Linksklick": "Left click", "Rechtsklick": "Right click",
+  "Mittelklick": "Middle click", "Seite 1": "Side 1", "Seite 2": "Side 2",
+};
+const t = (de, vars = {}) => (LANG === "en" ? EN[de] ?? de : de).replace(/\{(\w)\}/g, (_, k) => vars[k]);
+const nm = (vk) => t(NAMES[vk]);
+const fmt = (n) => n.toLocaleString(LANG === "en" ? "en-US" : "de-DE");
+
+// Feste Texte der Seite: Originaltext (deutsch) merken, dann je nach Sprache setzen
+const staticTexts = [];
+function collectStatic() {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode, de = n.nodeValue.trim();
+    if (de && EN[de] && !n.parentElement.closest("#kb, #chips, script, #profileList, h1")) staticTexts.push([n, de]);
+  }
+  $$("[title]").forEach((el) => EN[el.title] && staticTexts.push([el, el.title, "title"]));
+}
+function applyLang() {
+  document.documentElement.lang = LANG;
+  for (const [n, de, attr] of staticTexts) attr ? n.setAttribute(attr, t(de)) : n.nodeValue = n.nodeValue.replace(/\S.*\S|\S/, t(de));
+  for (const [vk, els] of Object.entries(keyEls))
+    for (const el of els) {
+      if (el.dataset.label) el.firstChild.nodeValue = t(el.dataset.label);
+      el.title = +vk === 27 ? t("Not-Aus – kann nicht ausgewählt werden") : nm(vk);
+    }
+  $$("#langSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === LANG));
+  $("#version").textContent = t("Version {v}", { v: INIT.version });
+  $("#lockNote").textContent = t("Nach {n} Min. ohne Benutzung reagiert die Ein/Aus-Taste erst wieder, wenn du die App öffnest.", { n: INIT.lock_minutes });
+}
+
+function buildKeyboard(keys) {
+  const kb = $("#kb");
+  for (const k of keys) {
+    const el = document.createElement("button");
+    el.className = "key" + (k.label.length > 3 ? " small" : "") + (k.vk === 27 ? " esc" : "");
+    el.textContent = k.label;
+    el.dataset.label = k.label;
+    Object.assign(el.style, { left: `${k.x / 23 * 100}%`, top: `${k.y / 6.25 * 100}%`,
+      width: `calc(${k.w / 23 * 100}% - 5px)`, height: `calc(${k.h / 6.25 * 100}% - 5px)` });
+    el.dataset.vk = k.vk;
+    kb.appendChild(el);
+    (keyEls[k.vk] ||= []).push(el);
+  }
+  $$(".mb").forEach((el) => (keyEls[el.dataset.vk] ||= []).push(el));
+  new ResizeObserver(([e]) => kb.style.setProperty("--u", e.contentRect.width / 23 + "px")).observe(kb);
+  for (const el of [...$$(".key"), ...$$(".mb")]) {
+    el.addEventListener("click", () => api.key_click(+el.dataset.vk, "left"));
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); api.key_click(+el.dataset.vk, "right"); });
+  }
+}
+
+window.render = (s) => {
+  S = s; const p = s.p;
+  if (s.lang !== LANG) { LANG = s.lang; applyLang(); }
+  document.body.classList.toggle("running", s.running || s.countdown > 0);
+  document.body.classList.toggle("capture", s.capture);
+  // Seitenleiste
+  $("#profileList").innerHTML = "";
+  for (const name of s.profiles) {
+    const b = document.createElement("button");
+    b.className = "profile" + (name === s.current ? " active" : "");
+    b.innerHTML = `<span class="avatar"></span><span class="pname"></span>${name === s.current && s.running ? '<span class="live"></span>' : ""}`;
+    b.querySelector(".avatar").textContent = name.trim()[0]?.toUpperCase() || "?";
+    b.querySelector(".pname").textContent = name;
+    b.onclick = () => name !== s.current && api.profile("switch", name);
+    b.ondblclick = () => rename();
+    $("#profileList").appendChild(b);
+  }
+  $("#profileName").textContent = s.current;
+  $("#deleteBtn").style.display = s.profiles.length > 1 ? "" : "none";
+  // Status + Start
+  const st = $("#status"), hk = nm(p.hotkey);
+  let cls = "", txt = t("Bereit");
+  if (s.running) { cls = "green"; txt = `${t("Läuft")} · ${fmt(s.done)}` + (p.count ? ` / ${fmt(p.count)}` : ""); }
+  else if (s.countdown) { cls = "amber"; txt = t("Startet in {n} …", { n: s.countdown }); }
+  else if (s.capture) { cls = "blue"; txt = t("Drücke die neue Ein/Aus-Taste …"); }
+  else if (s.picking) { cls = "blue"; txt = t("Klicke auf die gewünschte Stelle …"); }
+  else if (s.locked) { cls = "amber"; txt = t("Gesperrt – klicke hier zum Entsperren"); }
+  st.className = "status " + cls; $("#statusText").textContent = txt;
+  $("#runBtn").className = "primary" + (s.running ? " stop" : s.countdown ? " wait" : "");
+  $("#runIcon").setAttribute("href", s.running || s.countdown ? "#i-stop" : "#i-play");
+  $("#runText").textContent = t(s.running ? "Stoppen" : s.countdown ? "Abbrechen" : "Starten");
+  $("#runKbd").textContent = hk;
+  // Tasten
+  for (const [vk, els] of Object.entries(keyEls)) {
+    const idx = p.seq.map((v, i) => v === +vk ? i + 1 : 0).filter(Boolean);
+    for (const el of els) {
+      el.classList.toggle("sel", idx.length > 0);
+      el.classList.toggle("hot", +vk === p.hotkey);
+      el.querySelector(".badge")?.remove();
+      if (p.seqmode && idx.length) {
+        const b = document.createElement("span"); b.className = "badge"; b.textContent = idx.join(","); el.appendChild(b);
+      }
+    }
+  }
+  $("#inputHint").textContent = t(s.capture ? "Drücke eine Taste oder klicke sie hier an · Esc bricht ab"
+    : p.seqmode ? "Klick = Taste anhängen · Rechtsklick = Ein/Aus-Taste" : "Klick = Taste wählen · Rechtsklick = Ein/Aus-Taste");
+  segOn("#seqSeg", p.seqmode);
+  const chips = $("#chips"); chips.innerHTML = "";
+  if (!p.seq.length) chips.innerHTML = `<span class="empty">${t("Klicke Tasten an, um eine Abfolge zu bauen")}</span>`;
+  p.seq.forEach((vk, i) => {
+    if (i && p.seqmode) chips.insertAdjacentHTML("beforeend", '<span class="arrow">›</span>');
+    const c = document.createElement("span"); c.className = "chip";
+    c.innerHTML = (p.seqmode ? `<span class="n">${i + 1}</span>` : "") + `<span></span>` +
+      (p.seqmode ? `<button title="${t("Entfernen")}"><svg class="i"><use href="#i-x"/></svg></button>` : "");
+    c.children[p.seqmode ? 1 : 0].textContent = nm(vk);
+    c.querySelector("button")?.addEventListener("click", () => api.remove_step(i));
+    chips.appendChild(c);
+  });
+  $("#clearSeq").style.visibility = p.seqmode && p.seq.length ? "visible" : "hidden";
+  // Einstellungen
+  for (const k of ["rate", "count", "hold", "jitter"]) if (document.activeElement !== $("#" + k)) $("#" + k).value = p[k];
+  const rr = $("#rateRange"); rr.value = Math.min(p.rate, 50); rr.style.setProperty("--p", (Math.min(p.rate, 50) - 1) / 49 * 100 + "%");
+  $$(".switch").forEach((el) => el.classList.toggle("on", !!p[el.dataset.key]));
+  $("#hotkey").textContent = hk;
+  $("#captureBtn").textContent = t(s.capture ? "Abbrechen" : "Ändern");
+  $("#captureBtn").classList.toggle("accent", s.capture);
+  segOn("#modeSeg", p.holdmode);
+  $("#modeDesc").textContent = t(p.holdmode ? "Nur solange gehalten" : "An/Aus per Druck");
+  $("#jitterRow").classList.toggle("disabled", !p.random);
+  const base = 1000 / p.rate, j = p.jitter / 100;
+  $("#jitterDesc").textContent = t("Abstand {a}–{b} ms", { a: Math.round(base * (1 - j)), b: Math.round(base * (1 + j)) });
+  $("#pos").textContent = s.picking ? t("Wird gewählt …") : p.pos ? `X ${p.pos[0]} · Y ${p.pos[1]}` : t("Noch nicht gewählt");
+  // Update-Hinweis
+  const u = s.update, box = $("#update");
+  box.hidden = !u;
+  if (u) {
+    box.classList.toggle("loading", u.state === "downloading");
+    $("#updVer").textContent = "v" + u.version;
+    $("#updText").textContent = u.state === "downloading" ? t("Wird heruntergeladen … {n} %", { n: u.progress })
+      : u.state === "error" ? t("Download fehlgeschlagen. Bitte Internetverbindung prüfen.")
+      : t("Neue Funktionen und Verbesserungen. Deine Einstellungen bleiben erhalten.");
+    $("#updBar div").style.width = u.progress + "%";
+    $("#updBtn").textContent = t(u.state === "error" ? "Nochmal versuchen" : "Jetzt aktualisieren");
+  }
+};
+
+function segOn(sel, v) { $$(sel + " button").forEach((b) => b.classList.toggle("on", b.dataset.v === (v ? "1" : "0"))); }
+
+function toast(text) {
+  const el = $("#toast"); el.textContent = text; el.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function dialog({ title, text = "", input = null, ok = "Speichern", danger = false }) {
+  return new Promise((resolve) => {
+    const m = $("#modal"), inp = $("#mInput");
+    $("#mTitle").textContent = title; $("#mText").textContent = text; $("#mText").style.display = text ? "" : "none";
+    inp.style.display = input === null ? "none" : ""; inp.value = input ?? "";
+    $("#mOk").textContent = t(ok); $("#mOk").classList.toggle("danger", danger);
+    m.classList.add("open"); setTimeout(() => input === null ? $("#mOk").focus() : (inp.focus(), inp.select()), 50);
+    const done = (v) => { m.classList.remove("open"); $("#mOk").onclick = $("#mCancel").onclick = inp.onkeydown = m.onclick = null; resolve(v); };
+    $("#mOk").onclick = () => done(input === null ? true : inp.value.trim() || null);
+    $("#mCancel").onclick = () => done(null);
+    m.onclick = (e) => e.target === m && done(null);
+    inp.onkeydown = (e) => { if (e.key === "Enter") $("#mOk").click(); if (e.key === "Escape") done(null); };
+  });
+}
+
+async function rename() {
+  const n = await dialog({ title: t("Profil umbenennen"), input: S.current });
+  if (n && n !== S.current) toast(t((await api.profile("rename", n)) ? "Profil umbenannt" : "Diesen Namen gibt es schon"));
+}
+
+function setVal(key, v) { api.set(key, v); }
+
+window.addEventListener("pywebviewready", async () => {
+  api = window.pywebview.api;
+  INIT = await api.init();
+  NAMES = INIT.names;
+  buildKeyboard(INIT.keyboard);
+  collectStatic();
+  LANG = INIT.state.lang;
+  applyLang();
+  render(INIT.state);
+
+  let lastTouch = 0;
+  const touch = () => { if (Date.now() - lastTouch > 1000) { lastTouch = Date.now(); api.touch(); } };
+  // Tastendrücke zählen nicht: sonst würde die Ein/Aus-Taste selbst die Sperre aufheben
+  ["pointerdown", "wheel", "focus"].forEach((ev) => window.addEventListener(ev, touch, true));
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  $("#runBtn").onclick = () => api.toggle_run();
+  $("#status").onclick = () => api.touch();
+  $$("#langSeg button").forEach((b) => b.onclick = () => api.set_lang(b.dataset.v));
+  $$("#seqSeg button").forEach((b) => b.onclick = () => setVal("seqmode", b.dataset.v === "1"));
+  $$("#modeSeg button").forEach((b) => b.onclick = () => setVal("holdmode", b.dataset.v === "1"));
+  $$(".switch").forEach((el) => el.onclick = () => setVal(el.dataset.key, !S.p[el.dataset.key]));
+  for (const k of ["rate", "count", "hold", "jitter"]) {
+    $("#" + k).addEventListener("change", (e) => setVal(k, +e.target.value || 0));
+    $("#" + k).addEventListener("keydown", (e) => e.key === "Enter" && e.target.blur());
+  }
+  $$("[data-step]").forEach((b) => b.onclick = () => { const [k, d] = b.dataset.step.split(":"); setVal(k, S.p[k] + +d); });
+  $("#rateRange").addEventListener("input", (e) => { e.target.style.setProperty("--p", (e.target.value - 1) / 49 * 100 + "%"); $("#rate").value = e.target.value; });
+  $("#rateRange").addEventListener("change", (e) => setVal("rate", +e.target.value));
+  $("#clearSeq").onclick = () => api.clear_seq();
+  $("#captureBtn").onclick = () => api.capture_hotkey(!S.capture);
+  $("#pickBtn").onclick = () => api.pick_position();
+  $("#updBtn").onclick = () => api.install_update();
+  $("#addProfile").onclick = async () => {
+    const n = await dialog({ title: t("Neues Profil"), text: t("Startet mit den Standard-Einstellungen."), input: "" });
+    if (n && (await api.profile("new", n))) toast(t("Profil „{n}“ erstellt", { n }));
+  };
+  $("#renameBtn").onclick = rename;
+  $("#dupBtn").onclick = async () => {
+    const n = await dialog({ title: t("Profil duplizieren"), input: t("{n} (Kopie)", { n: S.current }), ok: "Duplizieren" });
+    if (n) toast(t((await api.profile("duplicate", n)) ? "Profil dupliziert" : "Diesen Namen gibt es schon"));
+  };
+  $("#deleteBtn").onclick = async () => {
+    if (await dialog({ title: t("„{n}“ löschen?", { n: S.current }), text: t("Das Profil und alle seine Einstellungen werden entfernt."), ok: "Löschen", danger: true }))
+      (await api.profile("delete")) && toast(t("Profil gelöscht"));
+  };
+});
+</script>
+</body>
+</html>

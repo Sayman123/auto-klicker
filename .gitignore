@@ -1,0 +1,14 @@
+# Build-Ergebnisse (die Setup-Datei kommt in die GitHub-Releases, nicht ins Repo)
+*.exe
+build/
+dist/
+*.spec
+__pycache__/
+
+# Persönliche Einstellungen
+settings.json
+
+# Erzeugte Icon-Dateien (werden beim Bauen neu gezeichnet)
+icon.ico
+icon_preview.png
+icon_sheet.png
