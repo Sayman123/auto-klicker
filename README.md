@@ -34,7 +34,9 @@ Voraussetzung: Windows 10 oder 11 (die „Edge WebView2 Runtime“ ist bei Windo
 - **Profile teilen:** als `.autoklicker`-Datei exportieren und beim Freund importieren
 - **Mini-Modus:** kleines Fenster im Vordergrund mit Profilwahl und Start/Stopp
 - **Aussehen-Tab:** Akzentfarbe wählen, erkannte Tastatur/Maus (Marke und Modell) anzeigen
-- **RGB-Beleuchtung** echter Tastaturen und Mäuse über [OpenRGB](https://openrgb.org/) (wenn installiert, SDK-Server an)
+- **Beleuchtung** echter Tastaturen, Mäuse und Lüfter über [OpenRGB](https://openrgb.org/) (Einrichtung mit einem Klick):
+  flüssige Effekte (Welle, Atmen, Verlauf, Funkeln …), **eigene Muster pro Taste malen**, Reaktion beim Tippen
+  (Aufleuchten, Wellenring) und **Klicker-Modus** (Abfolge-Tasten leuchten, Esc blitzt rot) – mit Live-Vorschau
 - Tastatur-Ansicht passend zur Sprache: Deutsch = QWERTZ, Englisch = US-QWERTY
 - **Ein/Aus-Taste** frei wählbar (Standard: Num 0), Modus **Umschalten** oder **Halten**
 - **Esc = Not-Aus**, stoppt immer sofort

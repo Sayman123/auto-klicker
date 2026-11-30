@@ -1,6 +1,7 @@
 """Auto-Klicker: Oberfläche in HTML (pywebview / Edge WebView2), Technik (Tasten, Ein/Aus-Taste, Not-Aus) in Python."""
 import ctypes
 import json
+import math
 import os
 import queue
 import random
@@ -19,7 +20,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -261,6 +262,8 @@ seen_version = data.get("seen") if had_settings else VERSION  # Neuinstallation:
 system_lang = "de" if kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x07 else "en"  # Standard: Windows-Sprache
 lang = data.get("lang") if data.get("lang") in TITLES else system_lang
 accent = data.get("accent") if hex_rgb(data.get("accent")) else "#3ddc97"
+rgb_cfg = data.get("rgb")  # wird nach der RGB-Logik geprüft (normalize_rgb)
+patterns = data.get("patterns")  # eigene Tastatur-Muster, ebenfalls später geprüft
 TEXTS = {
     "running": ("Auto-Klicker läuft  ·  Esc = Not-Aus", "Auto Clicker running  ·  Esc = emergency stop"),
     "stopped": ("Gestoppt", "Stopped"), "esc": ("Not-Aus", "Emergency stop"),
@@ -292,7 +295,7 @@ def prof():
 def save():
     with lock, open(SETTINGS, "w", encoding="utf-8") as f:
         json.dump({"current": current, "profiles": profiles, "window": window_pos, "mini": mini_pos, "lang": lang,
-                   "seen": seen_version, "accent": accent}, f, indent=1)
+                   "seen": seen_version, "accent": accent, "rgb": rgb_cfg, "patterns": patterns}, f, indent=1)
 
 
 def is_locked():
@@ -303,7 +306,7 @@ def snapshot():
     return {"profiles": list(profiles), "current": current, "p": prof(), "running": running, "done": done, "rounds": rounds,
             "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown),
             "lang": lang, "update": update_info, "recording": recording, "mini": mini, "whatsnew": whatsnew,
-            "devices": devices, "accent": accent, "rgb": rgb_state}
+            "devices": devices, "accent": accent, "rgb": rgb_state, "rgb_cfg": rgb_cfg, "patterns": patterns}
 
 
 # ---------- Updates über GitHub-Releases ----------
@@ -556,6 +559,8 @@ def set_running(on, how=None):
             overlay.show(tr("running"), "green")
         else:
             stop_evt.set()
+            if how == "esc":
+                globals()["esc_flash_at"] = time.monotonic()  # roter Blitz auf der Tastatur (Klicker-Modus)
             overlay.show(tr("esc" if how == "esc" else "stopped"), "red" if how == "esc" else "muted", 1400)
         beep(on)
     push()
@@ -712,6 +717,34 @@ def detect_devices():
         pass  # dann eben ohne Markennamen
 
 
+# ---------- LED -> Taste (für Muster, Reaktiv-Effekte und Klicker-Modus) ----------
+# Feste Tasten direkt, Zeichen-Tasten über den Scancode der US-Position: Windows übersetzt ihn ins aktive Layout,
+# so stimmt z. B. Y/Z oder ß auch auf deutschen Tastaturen.
+LED_FIXED_VK = {
+    "Escape": 0x1B, "Tab": 0x09, "Caps Lock": 0x14, "Left Shift": 0xA0, "Right Shift": 0xA1, "Left Control": 0xA2,
+    "Right Control": 0xA3, "Left Windows": 0x5B, "Right Windows": 0x5C, "Left Alt": 0xA4, "Right Alt": 0xA5,
+    "Menu": 0x5D, "Space": 0x20, "Enter": 0x0D, "Backspace": 0x08, "Insert": 0x2D, "Delete": 0x2E, "Home": 0x24,
+    "End": 0x23, "Page Up": 0x21, "Page Down": 0x22, "Up Arrow": 0x26, "Down Arrow": 0x28, "Left Arrow": 0x25,
+    "Right Arrow": 0x27, "Print Screen": 0x2C, "Scroll Lock": 0x91, "Pause/Break": 0x13, "Num Lock": 0x90,
+    "Number Pad /": 0x6F, "Number Pad *": 0x6A, "Number Pad -": 0x6D, "Number Pad +": 0x6B, "Number Pad .": 0x6E,
+    "Number Pad Enter": 0x0D, **{f"Number Pad {i}": 0x60 + i for i in range(10)}, **{f"F{i}": 0x6F + i for i in range(1, 13)}}
+LED_SCANCODE = {"`": 0x29, "-": 0x0C, "=": 0x0D, "[": 0x1A, "]": 0x1B, "\\ (ANSI)": 0x2B, "#": 0x2B, "\\ (ISO)": 0x56,
+                ";": 0x27, "'": 0x28, ",": 0x33, ".": 0x34, "/": 0x35,
+                **{c: sc for sc, c in enumerate("1234567890", 0x02)}, **{c: sc for sc, c in enumerate("QWERTYUIOP", 0x10)},
+                **{c: sc for sc, c in enumerate("ASDFGHJKL", 0x1E)}, **{c: sc for sc, c in enumerate("ZXCVBNM", 0x2C)}}
+assert LED_SCANCODE["A"] == 0x1E and LED_SCANCODE["M"] == 0x32 and LED_SCANCODE["0"] == 0x0B
+
+
+def led_vk(name):
+    """OpenRGB-LED-Name ("Key: A") -> Windows-Tastencode im aktiven Layout, sonst None."""
+    key = name[5:] if name.startswith("Key: ") else None
+    if key in LED_FIXED_VK:
+        return LED_FIXED_VK[key]
+    if key in LED_SCANCODE:
+        return user32.MapVirtualKeyW(LED_SCANCODE[key], 1) or None  # 1 = Scancode -> Tastencode
+    return None
+
+
 # ---------- RGB-Beleuchtung über OpenRGB (SDK-Server, Port 6742) ----------
 def parse_controller(d):
     """Gerätedaten aus dem OpenRGB-Protokoll (Version 0) lesen.
@@ -746,25 +779,40 @@ def parse_controller(d):
         o += 4 * n
         if i == active:
             mode_bytes, mode_per_led = d[start:o], color_mode == 1  # 1 = jede LED eigene Farbe
+    cells, start = {}, 0  # LED-Nummer -> (Spalte, Reihe) aus den Tasten-Rastern der Zonen
     for _ in range(u16()):  # Zonen
         text()
+        leds_count = struct.unpack_from("<I", d, o + 12)[0]
         o += 4 + 12  # type, leds_min, leds_max, leds_count
         n = u16()  # Matrix (Länge in Bytes, inkl. Höhe/Breite)
+        if n >= 8:
+            h, w = struct.unpack_from("<II", d, o)
+            if 8 + 4 * h * w <= n:
+                for k, v in enumerate(struct.unpack_from(f"<{h * w}I", d, o + 8)):
+                    if v != 0xFFFFFFFF:
+                        cells.setdefault(start + v, (k % w, k // w))
         o += n
+        start += leds_count
+    names = []
     for _ in range(u16()):  # LEDs
-        text()
+        names.append(text())
         o += 4
     colors = u16()
     if o + 4 * colors > len(d):
         raise ValueError("Gerätedaten zu kurz")
-    raw = {"active": active, "mode": mode_bytes, "per_led": mode_per_led, "colors": d[o:o + 4 * colors]}
-    return {"name": name, "leds": colors}, raw
+    layout = [(led_vk(names[i]) if i < len(names) else None, *cells.get(i, (None, None))) for i in range(colors)]
+    raw = {"active": active, "mode": mode_bytes, "per_led": mode_per_led, "colors": d[o:o + 4 * colors], "layout": layout}
+    return {"name": name, "leds": colors, "keys": sum(1 for vk, x, y in layout if vk)}, raw
+
+
+ORGB_PORT = int(os.environ.get("AUTOKLICKER_ORGB_PORT", 6742))  # anderer Port nur für Tests
 
 
 class OpenRGB:
     def __init__(self):
         self.sock, self.lock, self.devices, self.raw = None, threading.Lock(), [], []
         self.original = {}  # Gerätename -> Beleuchtung vor der ersten Änderung durch die App
+        self.direct = set()  # Geräte, die auf dieser Verbindung schon im Direkt-Modus sind
 
     def _send(self, dev, pid, data=b""):
         self.sock.sendall(b"ORGB" + struct.pack("<III", dev, pid, len(data)) + data)
@@ -791,12 +839,38 @@ class OpenRGB:
         try:
             self.sock and self.sock.close()
         finally:
-            self.sock = None
+            self.sock, self.direct = None, set()
+
+    def _put(self, i, colors):
+        """Farben (r, g, b, 0 je LED) an Gerät i; vorher Original merken und Direkt-Modus setzen."""
+        dev = self.devices[i]
+        if dev["name"] not in self.original and i < len(self.raw):
+            self.original[dev["name"]] = self.raw[i]
+        if i not in self.direct:
+            self._send(i, 1100)  # Direkt-Modus, damit eigene Farben angenommen werden
+            self.direct.add(i)
+        n = len(colors) // 4
+        self._send(i, 1050, struct.pack("<IH", 6 + 4 * n, n) + colors)
+
+    def send_frames(self, make, skip=()):
+        """make(LED-Anzahl) -> Farben. An alle Geräte mit LEDs, außer denen in skip (Namen)."""
+        with self.lock:
+            try:
+                if not self.sock:
+                    return False
+                for i, dev in enumerate(self.devices):
+                    if dev["leds"] and dev["name"] not in skip:
+                        layout = self.raw[i].get("layout", []) if i < len(self.raw) else []
+                        self._put(i, make(i, dev["leds"], layout))
+                return True
+            except (OSError, AttributeError, IndexError):
+                self._close()
+                return False
 
     def _scan(self, reconnect=True):
         if reconnect or not self.sock:
             self._close()
-            self.sock = socket.create_connection(("127.0.0.1", 6742), timeout=1.5)
+            self.sock = socket.create_connection(("127.0.0.1", ORGB_PORT), timeout=1.5)
             self._send(0, 50, b"Auto-Klicker\0")  # Name des Programms in OpenRGB
         self._send(0, 0)
         count = struct.unpack("<I", self._recv()[:4])[0]
@@ -825,11 +899,7 @@ class OpenRGB:
             try:
                 for i, dev in enumerate(self.devices):
                     if index in (-1, i) and dev["leds"]:
-                        if dev["name"] not in self.original and i < len(self.raw):
-                            self.original[dev["name"]] = self.raw[i]  # vorher merken, nur beim ersten Mal
-                        n = dev["leds"]
-                        self._send(i, 1100)  # Direkt-Modus, damit eigene Farben angenommen werden
-                        self._send(i, 1050, struct.pack("<IH", 6 + 4 * n, n) + bytes((*rgb, 0)) * n)
+                        self._put(i, bytes((*rgb, 0)) * dev["leds"])
                 return True
             except (OSError, AttributeError):
                 self._close()
@@ -857,7 +927,7 @@ class OpenRGB:
                         n = len(raw["colors"]) // 4
                         self._send(i, 1050, struct.pack("<IH", 6 + 4 * n, n) + raw["colors"])  # Farben wie vorher
                     done += 1
-                self.original = {}
+                self.original, self.direct = {}, set()
                 return done
             except (OSError, ValueError, struct.error):
                 self._close()
@@ -867,9 +937,28 @@ class OpenRGB:
 openrgb = OpenRGB()
 
 # ---------- OpenRGB automatisch finden, starten und (auf Wunsch) installieren ----------
-rgb_state = {"state": "idle", "devices": [], "reason": None, "changed": False}  # idle|scanning|starting|installing|missing|failed|ok
+rgb_state = {"state": "idle", "devices": [], "reason": None, "changed": False, "service": None}
+# state: idle|scanning|starting|installing|missing|failed|ok|released
 rgb_busy = threading.Lock()
 NO_WINDOW = 0x08000000
+own_openrgb = None  # nur die OpenRGB-Kopie, die die App selbst gestartet hat (die beendet sie auch wieder)
+RGB_DEFAULT = {"on": False, "mode": "static", "color": "#3ddc97", "color2": "#5b9dff", "speed": 5, "off": [],
+               "pattern": "", "react": "none", "react_color": "#ffffff", "clicker": False}
+RGB_MODES = ("static", "breathe", "wave", "cycle", "twinkle", "gradient", "pattern")
+
+
+def normalize_rgb(r):
+    r = {**RGB_DEFAULT, **(r if isinstance(r, dict) else {})}
+    r["on"] = bool(r["on"])
+    r["mode"] = r["mode"] if r["mode"] in RGB_MODES else "static"
+    for k in ("color", "color2", "react_color"):
+        r[k] = r[k].lower() if hex_rgb(r[k]) else RGB_DEFAULT[k]
+    r["react"] = r["react"] if r["react"] in ("none", "glow", "ripple") else "none"
+    r["clicker"] = bool(r["clicker"])
+    r["pattern"] = str(r["pattern"])[:40] if isinstance(r["pattern"], str) else ""
+    r["speed"] = as_int(r["speed"], 1, 10) or 5
+    r["off"] = [str(n)[:80] for n in r["off"] if isinstance(n, str)][:32] if isinstance(r["off"], list) else []
+    return {k: r[k] for k in RGB_DEFAULT}
 
 
 def find_openrgb():
@@ -899,58 +988,271 @@ def find_openrgb():
     return next((c for c in cands if c and os.path.isfile(c) and os.path.basename(c).lower() == "openrgb.exe"), None)
 
 
+def openrgb_service():
+    """Der OpenRGB-Installer richtet einen Windows-Dienst ein. Liefert "running", "stopped" oder None (kein Dienst)."""
+    try:
+        out = subprocess.run(["sc", "query", "OpenRGB"], capture_output=True, text=True, timeout=5,
+                             creationflags=NO_WINDOW).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"STATE\s*:\s*(\d)", out)
+    return None if not m else "running" if m.group(1) in ("2", "4") else "stopped"
+
+
+def other_openrgb_running():
+    """Läuft OpenRGB schon (Dienst, eigenes Fenster …)? Dann niemals eine zweite Kopie starten – zwei Steuerungen flackern."""
+    try:
+        out = subprocess.run(["tasklist", "/fi", "imagename eq OpenRGB.exe", "/fo", "csv", "/nh"], capture_output=True,
+                             text=True, timeout=5, creationflags=NO_WINDOW).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    pids = {int(p) for p in re.findall(r'"OpenRGB\.exe","(\d+)"', out, flags=re.I)}
+    if own_openrgb and own_openrgb.poll() is None:
+        pids.discard(own_openrgb.pid)
+    return bool(pids)
+
+
 def rgb_update(**kw):
     rgb_state.update(kw)
     push()
 
 
 def rgb_auto(install=False):
-    """Verbinden; läuft OpenRGB nicht, selbst im Hintergrund starten; fehlt es, auf Wunsch über winget installieren."""
+    """Verbinden. Läuft OpenRGB (oder sein Dienst) schon, nur warten – sonst eine eigene, unsichtbare Kopie starten.
+    Fehlt OpenRGB, auf Wunsch über winget installieren."""
+    global own_openrgb
     if not rgb_busy.acquire(blocking=False):
         return
     try:
-        rgb_update(state="scanning", reason=None)
+        rgb_update(state="scanning", reason=None, service=openrgb_service())
         found = openrgb.scan()
-        if found:
-            return rgb_update(state="ok", devices=found)
-        exe = find_openrgb()
-        if not exe and install:
-            rgb_update(state="installing")
-            try:  # offizielles Paket aus der winget-Quelle; Windows fragt evtl. nach Administrator-Rechten
-                subprocess.run(["winget", "install", "--id", "OpenRGB.OpenRGB", "--exact", "--silent",
-                                "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"],
-                               capture_output=True, timeout=900, creationflags=NO_WINDOW)
-            except FileNotFoundError:
-                return rgb_update(state="failed", devices=[], reason="winget")
-            except subprocess.TimeoutExpired:
-                return rgb_update(state="failed", devices=[], reason="timeout")
+        if found is None:
             exe = find_openrgb()
+            if not exe and install:
+                rgb_update(state="installing")
+                try:  # offizielles Paket aus der winget-Quelle; Windows fragt evtl. nach Administrator-Rechten
+                    subprocess.run(["winget", "install", "--id", "OpenRGB.OpenRGB", "--exact", "--silent",
+                                    "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"],
+                                   capture_output=True, timeout=900, creationflags=NO_WINDOW)
+                except FileNotFoundError:
+                    return rgb_update(state="failed", devices=[], reason="winget")
+                except subprocess.TimeoutExpired:
+                    return rgb_update(state="failed", devices=[], reason="timeout")
+                exe = find_openrgb()
+                if not exe:
+                    return rgb_update(state="failed", devices=[], reason="install")
+                rgb_state["service"] = openrgb_service()
             if not exe:
-                return rgb_update(state="failed", devices=[], reason="install")
-        if not exe:
-            return rgb_update(state="missing", devices=[])
-        if found is None:  # OpenRGB läuft nicht (oder ohne SDK-Server): unsichtbar mit Server starten
+                return rgb_update(state="missing", devices=[])
             rgb_update(state="starting")
-            subprocess.Popen([exe, "--server"], cwd=os.path.dirname(exe), creationflags=NO_WINDOW | 0x00000008)
-        devices, stable = [], 0
-        for _ in range(24):  # OpenRGB findet Geräte nach und nach: warten, bis die Liste stabil ist
+            if rgb_state["service"] != "running" and not other_openrgb_running() and not (own_openrgb and own_openrgb.poll() is None):
+                own_openrgb = subprocess.Popen([exe, "--server"], cwd=os.path.dirname(exe), creationflags=NO_WINDOW)
+        devices, stable = found or [], 0
+        for _ in range(40):  # OpenRGB (oder sein Dienst) braucht etwas: warten, bis die Geräteliste stabil ist
+            if devices and stable >= 2:
+                break
             time.sleep(1)
             now = openrgb.scan()
             if now is None:
                 continue
             stable = stable + 1 if now and len(now) == len(devices) else 0
             devices = now
-            if stable >= 2:
-                break
         if devices or openrgb.scan() is not None:
             rgb_update(state="ok", devices=devices)
+            if rgb_cfg["on"]:
+                start_effect()  # zuletzt gewählter Effekt läuft weiter
         else:
             rgb_update(state="failed", devices=[], reason="start")
     finally:
         rgb_busy.release()
 
 
+# ---------- Flüssige Effekte, eigene Muster, Reaktion beim Tippen, Klicker-Modus ----------
+effect_stop = threading.Event()
+effect_thread = None
+esc_flash_at = -99.0  # Zeitpunkt des letzten Not-Aus (für den roten Blitz)
+REACTS = ("none", "glow", "ripple")
 
+
+def hsv(h, v=1.0):
+    i, f = int(h * 6) % 6, h * 6 % 1
+    q, t = v * (1 - f), v * f
+    return [(v, t, 0), (q, v, 0), (0, v, t), (0, q, v), (t, 0, v), (v, 0, q)][i]
+
+
+def rgb255(c):
+    return tuple(round(255 * v) for v in c)
+
+
+def mix(a, b, k):
+    k = min(1.0, max(0.0, k))
+    return tuple(round(a[i] + (b[i] - a[i]) * k) for i in range(3))
+
+
+def scale(c, k):
+    return tuple(min(255, max(0, round(v * k))) for v in c)
+
+
+def normalize_patterns(p):
+    """Eigene Muster: Name -> {"base": Grundfarbe, "keys": {Tastencode: Farbe}} (geprüft, Datei könnte kaputt sein)."""
+    out = {}
+    for name, pat in (p.items() if isinstance(p, dict) else []):
+        if not isinstance(pat, dict) or len(out) >= 50:
+            continue
+        keys = {str(int(k)): v.lower() for k, v in (pat.get("keys") or {}).items()
+                if str(k).isdigit() and 0 < int(k) < 256 and hex_rgb(v)} if isinstance(pat.get("keys"), dict) else {}
+        out[str(name).strip()[:40] or "Muster"] = {"base": (pat.get("base") if hex_rgb(pat.get("base")) else "#101830").lower(),
+                                                    "keys": dict(list(keys.items())[:256])}
+    return out
+
+
+def _preset():
+    red, orange, blue = "#ff2d55", "#ff9f0a", "#5b9dff"
+    keys = {**{str(ord(c)): red for c in "WASD"}, **{str(v): red for v in (0x25, 0x26, 0x27, 0x28)},
+            **{str(ord(c)): orange for c in "12345"}, **{str(v): blue for v in (0x20, 0xA0, 0xA2)}}
+    return {"Gaming (WASD)": {"base": "#101830", "keys": keys}}
+
+
+class FxFrame:
+    """Alles, was ein Bild braucht: Zeit, Einstellungen, Tastendrücke, Klicker-Zustand."""
+
+    def __init__(self, t, cfg, presses):
+        self.t, self.cfg, self.presses = t, cfg, presses
+        self.c1, self.c2 = hex_rgb(cfg["color"]), hex_rgb(cfg["color2"])
+        self.rc = hex_rgb(cfg["react_color"])
+        pat = patterns.get(cfg["pattern"]) or {"base": cfg["color"], "keys": {}}
+        self.pat_base, self.pat = hex_rgb(pat["base"]), {int(k): hex_rgb(v) for k, v in pat["keys"].items()}
+        self.base = t * cfg["speed"] * 0.04
+        self.breath = 0.12 + 0.88 * (0.5 - 0.5 * math.cos(2 * math.pi * t * cfg["speed"] * 0.07))
+        self.clicker = cfg["clicker"] and running
+        p = prof()
+        self.seq, self.hotkey = (step_vks(p["seq"]), p["hotkey"]) if self.clicker else (set(), None)
+        self.accent = hex_rgb(accent)
+        self.esc = time.monotonic() - esc_flash_at
+
+
+def render(fr, layout, n, sparkle):
+    """Farben aller LEDs eines Geräts als Bytes (r, g, b, 0). layout[i] = (Tastencode, Spalte, Reihe) oder None-Werte."""
+    cfg, mode = fr.cfg, fr.cfg["mode"]
+    xs = [x for _, x, _ in layout if x is not None]
+    maxx = max(xs) if xs else 0
+    now, out = time.monotonic(), bytearray()
+    if mode == "twinkle":  # zufällig neue Funken, alte verglimmen
+        for i in range(n):
+            if i not in sparkle and random.random() < 0.004 * cfg["speed"]:
+                sparkle[i] = now
+        for i in [i for i, t0 in sparkle.items() if now - t0 > 0.9]:
+            del sparkle[i]
+    for i in range(n):
+        vk, x, y = layout[i] if i < len(layout) else (None, None, None)
+        fx = x / maxx if x is not None and maxx else i / max(n - 1, 1)
+        if mode == "static":
+            c = fr.c1
+        elif mode == "breathe":
+            c = scale(fr.c1, fr.breath)
+        elif mode == "wave":  # Regenbogen läuft über die Tastatur von links nach rechts
+            c = rgb255(hsv((fr.base + fx * 0.8) % 1))
+        elif mode == "cycle":
+            c = rgb255(hsv(fr.base % 1))
+        elif mode == "gradient":
+            c = mix(fr.c1, fr.c2, 0.5 - 0.5 * math.cos(2 * math.pi * (fx * 0.5 + fr.base * 0.3)))
+        elif mode == "twinkle":
+            c = scale(fr.c1, 0.15)
+            if i in sparkle:
+                c = mix(c, fr.c2, 1 - (now - sparkle[i]) / 0.9)
+        else:  # pattern
+            c = fr.pat.get(vk, fr.pat_base) if vk else fr.pat_base
+        if cfg["react"] == "glow" and vk in fr.presses:  # gedrückte Taste leuchtet auf und verblasst
+            c = mix(c, fr.rc, 1 - (now - fr.presses[vk]) / 0.7)
+        elif cfg["react"] == "ripple" and x is not None:  # Farbring breitet sich von der Taste aus
+            for pvk, t0 in fr.presses.items():
+                for px, py in fr.positions.get(pvk, ()):
+                    age = now - t0
+                    d = math.hypot(x - px, (y - py) * 1.1)
+                    c = mix(c, fr.rc, max(0.0, 1 - abs(d - age * 16) / 1.6) * max(0.0, 1 - age / 1.1))
+        if fr.clicker and vk:  # Klicker läuft: Abfolge-Tasten in Akzentfarbe, Ein/Aus-Taste orange, Rest gedimmt
+            c = fr.accent if vk in fr.seq else (245, 165, 36) if vk == fr.hotkey else scale(c, 0.25)
+        if cfg["clicker"] and fr.esc < 0.8:
+            c = mix(c, (242, 40, 50), 1 - fr.esc / 0.8)  # Not-Aus: alles blitzt rot
+        out += bytes((*c, 0))
+    return bytes(out)
+
+
+def effect_loop(stop):
+    """~30 Bilder pro Sekunde an alle gewählten Geräte."""
+    t0, last_sig, presses, prev_down, sparkles = time.monotonic(), None, {}, set(), {}
+    while not stop.is_set():
+        now, cfg = time.monotonic(), rgb_cfg
+        layouts = [r.get("layout", []) for r in openrgb.raw]
+        watch_vks = {vk for lay in layouts for vk, _, _ in lay if vk}
+        if cfg["react"] != "none":  # Tastendrücke für die Reaktion erkennen
+            down = {vk for vk in watch_vks if is_down(vk)}
+            for vk in down - prev_down:
+                presses[vk] = now
+            prev_down = down
+            for vk in [vk for vk, t in presses.items() if now - t > 1.2]:
+                del presses[vk]
+        fr = FxFrame(now - t0, cfg, presses)
+        dynamic = cfg["mode"] not in ("static", "pattern") or presses or (now - esc_flash_at) < 1 or fr.clicker
+        sig = json.dumps([cfg, patterns.get(cfg["pattern"]), fr.clicker, sorted(fr.seq)])
+        if dynamic or sig != last_sig:
+            def make(i, n, layout):
+                fr.positions = {}
+                for vk, x, y in layout:
+                    if vk and x is not None:
+                        fr.positions.setdefault(vk, []).append((x, y))
+                return render(fr, layout, n, sparkles.setdefault(i, {}))
+            if not openrgb.send_frames(make, set(cfg["off"])):
+                if openrgb.scan() is None:  # OpenRGB weg
+                    rgb_update(state="failed", devices=[], reason="start")
+                    return
+            last_sig = sig
+        stop.wait(max(0.0, 1 / 30 - (time.monotonic() - now)))
+
+
+rgb_cfg = normalize_rgb(rgb_cfg)
+patterns = normalize_patterns(patterns) if isinstance(patterns, dict) else _preset()
+
+
+def start_effect():
+    global effect_thread, effect_stop
+    stop_effect(restore=False)
+    effect_stop = threading.Event()
+    effect_thread = threading.Thread(target=effect_loop, args=(effect_stop,), daemon=True)
+    effect_thread.start()
+    rgb_update(changed=True)
+
+
+def stop_effect(restore=True):
+    effect_stop.set()
+    if effect_thread and effect_thread is not threading.current_thread():
+        effect_thread.join(1)
+    if restore:
+        openrgb.restore()
+        rgb_update(changed=bool(openrgb.original))
+
+
+def release_control():
+    """Geräte wieder ihrer eigenen Beleuchtung überlassen: Effekte aus, Original zurück, OpenRGB beenden.
+    Den Windows-Dienst stoppen und auf „manuell“ stellen geht nur mit Administrator-Rechten (eine Windows-Abfrage)."""
+    global own_openrgb
+    stop_effect()
+    rgb_cfg["on"] = False
+    save()
+    openrgb._close()
+    if own_openrgb and own_openrgb.poll() is None:
+        own_openrgb.terminate()
+    own_openrgb = None
+    if openrgb_service() == "running":
+        ok = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe",
+                                                 "/c sc stop OpenRGB & sc config OpenRGB start= demand", None, 0)
+        if ok <= 32:
+            return rgb_update(state="ok", reason="release_denied")
+        for _ in range(20):
+            time.sleep(0.5)
+            if openrgb_service() != "running":
+                break
+    rgb_update(state="released", devices=[], service=openrgb_service(), changed=False)
 
 
 # ---------- Tastenüberwachung ----------
@@ -1065,9 +1367,60 @@ class Api:
         return ok
 
     def rgb_restore(self):
-        n = openrgb.restore()
-        rgb_update(changed=bool(openrgb.original))
-        return n
+        rgb_cfg["on"] = False
+        save()
+        stop_effect()
+        return 1
+
+    def rgb_effect(self, cfg):
+        """Effekt wählen/ändern und starten. cfg: mode, color, speed (Teile reichen)."""
+        global rgb_cfg
+        if not isinstance(cfg, dict):
+            return
+        was_on = rgb_cfg["on"]
+        rgb_cfg = normalize_rgb({**rgb_cfg, "on": True, **cfg})  # ohne "on": einschalten (Effekt starten)
+        save()
+        running_fx = effect_thread and effect_thread.is_alive()
+        if rgb_cfg["on"] and rgb_state["state"] == "ok" and not running_fx:
+            start_effect()
+        elif not rgb_cfg["on"] and was_on:
+            stop_effect()
+        push()
+
+    def rgb_device(self, name, enabled):
+        """Gerät mitsteuern oder in Ruhe lassen (z. B. Lüfter)."""
+        global rgb_cfg
+        off = [n for n in rgb_cfg["off"] if n != name] + ([] if enabled else [str(name)[:80]])
+        rgb_cfg = normalize_rgb({**rgb_cfg, "off": off})
+        save()
+        if effect_thread and effect_thread.is_alive():
+            stop_effect()  # ausgenommenes Gerät bekommt seine Beleuchtung zurück
+            start_effect()
+        push()
+
+    def pattern_save(self, name, pattern):
+        """Muster speichern (neu oder überschreiben) und gleich anzeigen."""
+        global patterns, rgb_cfg
+        name = str(name or "").strip()[:40]
+        if not name or not isinstance(pattern, dict):
+            return False
+        patterns = normalize_patterns({**patterns, name: pattern})
+        rgb_cfg = normalize_rgb({**rgb_cfg, "mode": "pattern", "pattern": name})
+        save()
+        push()
+        return True
+
+    def pattern_delete(self, name):
+        global patterns, rgb_cfg
+        if name in patterns:
+            patterns = {k: v for k, v in patterns.items() if k != name}
+            if rgb_cfg["pattern"] == name:
+                rgb_cfg = normalize_rgb({**rgb_cfg, "pattern": next(iter(patterns), "")})
+            save()
+            push()
+
+    def rgb_release(self):
+        threading.Thread(target=release_control, daemon=True).start()
 
     def touch(self):
         global last_use
@@ -1335,7 +1688,9 @@ def on_closing():
     running, recording = False, 0
     stop_evt.set()
     try:
-        openrgb.restore()  # Beleuchtung so zurücklassen, wie sie vor der App war
+        stop_effect()  # Effekt aus, Beleuchtung so zurücklassen, wie sie vor der App war
+        if own_openrgb and own_openrgb.poll() is None:
+            own_openrgb.terminate()  # nur die eigene Kopie, nie den Dienst
     except Exception:
         pass
     for vk in step_vks(prof()["seq"]):  # nichts darf beim Schließen "gedrückt" hängen bleiben
@@ -1359,6 +1714,8 @@ def on_start():
     threading.Thread(target=check_update, daemon=True).start()
     threading.Thread(target=load_whatsnew, daemon=True).start()
     threading.Thread(target=detect_devices, daemon=True).start()
+    if rgb_cfg["on"]:
+        threading.Thread(target=rgb_auto, daemon=True).start()  # gewählter RGB-Effekt läuft beim Start weiter
 
 
 x, y = window_pos if window_pos and on_screen(*window_pos) else (None, None)

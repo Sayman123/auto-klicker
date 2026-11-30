@@ -244,10 +244,35 @@ body.running .click-at { pointer-events: none; opacity: .55; }/* Tabs + Aussehen
 .tab.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 .tab.on svg { color: var(--green); }
 #lookPage { display: none; flex-direction: column; gap: 16px; }
-body.page-look main > :not(#lookPage) { display: none; }
-body.page-look #lookPage { display: flex; }
+body.page-look main > :not(#lookPage), body.page-light main > :not(#lightPage) { display: none; }
+body.page-look #lookPage, body.page-light #lightPage { display: flex; }
+#lightPage { display: none; flex-direction: column; gap: 16px; }
+.light-kb .key { cursor: crosshair; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px rgba(0,0,0,.6); transition: none; }
+.light-kb .key:hover { filter: brightness(1.15); }
+.paint-tools { display: flex; align-items: center; gap: 8px; }
+.pal { display: flex; gap: 6px; }
+.pal button { width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.pal button.on { outline: 2px solid #fff; outline-offset: 1px; }
+.paint-tools input[type=color], #lightPage input[type=color] { width: 38px; height: 30px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); padding: 2px; cursor: pointer; }
+.fx-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 8px; }
+.fx-grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 10px; background: var(--bg);
+  border: 1px solid var(--line); color: var(--text-2); font-size: 11.5px; font-weight: 550; transition: .15s; }
+.fx-grid button:hover { color: var(--text); border-color: var(--line-2); }
+.fx-grid button.on { color: var(--text); border-color: rgb(var(--acc-rgb) / .6); background: rgb(var(--acc-rgb) / .1); }
+.fx-grid .sw-prev { width: 34px; height: 10px; border-radius: 5px; }
+.select { height: 32px; padding: 0 10px; border-radius: 9px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); font: 600 12.5px "Segoe UI Variable Text", "Segoe UI"; max-width: 170px; }
+.fx-static { background: var(--green); } .fx-breathe { background: linear-gradient(90deg, #0d2a1e, var(--green), #0d2a1e); }
+.fx-wave { background: linear-gradient(90deg, #ff2d55, #ffd60a, #3ddc97, #22d3ee, #a78bfa, #ff2d55); }
+.fx-cycle { background: conic-gradient(#ff2d55, #ffd60a, #3ddc97, #22d3ee, #a78bfa, #ff2d55); }
+.fx-gradient { background: linear-gradient(90deg, var(--green), #5b9dff); }
+.fx-twinkle { background: radial-gradient(circle at 25% 50%, #fff 0 2px, transparent 3px), radial-gradient(circle at 70% 40%, #fff 0 2px, transparent 3px), #12202a; }
+.fx-pattern { background: linear-gradient(90deg, #ff2d55 0 25%, #101830 25% 50%, #ff9f0a 50% 75%, #5b9dff 75%); }
+.danger-txt:hover { color: var(--red); border-color: rgba(242,85,90,.4); }
+.rgb-devs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 24px; }
+#rgbBody:empty { display: none; }
+#rgbBody { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
 .look-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-.rgb-card { grid-column: 1 / -1; }
+
 .look-desc { margin: -2px 0 14px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
 .sw { width: 34px; height: 34px; border-radius: 10px; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); transition: transform .12s; }
@@ -266,6 +291,9 @@ body.page-look #lookPage { display: flex; }
 .rgb-wait { display: flex; align-items: center; gap: 12px; color: var(--text-2); padding: 6px 0; }
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--panel-3); border-top-color: var(--green); animation: spin .8s linear infinite; flex: none; }
 .desc.warn { color: var(--amber); }
+.rgb-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; }
+.rgb-controls .row:first-child { border-top: 0; }
+.rgb-devs .rgb-dev:first-of-type { border-top: 0; }
 .rgb-steps { color: var(--text-2); line-height: 1.7; padding-left: 20px; margin: 6px 0 14px; }
 .rgb-steps b { color: var(--text); }
 .rgb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -364,6 +392,7 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
   </div>
   <nav class="tabs">
     <button class="tab on" data-page="main"><svg class="i"><use href="#i-cursor"/></svg><span>Klicker</span></button>
+    <button class="tab" data-page="light"><svg class="i"><use href="#i-bulb"/></svg><span>Beleuchtung</span></button>
     <button class="tab" data-page="look"><svg class="i"><use href="#i-palette"/></svg><span>Aussehen</span></button>
   </nav>
   <div class="side-label">Profile</div>
@@ -515,11 +544,54 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
         <div class="dev-row"><svg class="i"><use href="#i-keyboard"/></svg><div><div class="desc">Tastatur</div><div class="label" id="devKb"></div></div></div>
         <div class="dev-row"><svg class="i"><use href="#i-mouse"/></svg><div><div class="desc">Maus</div><div class="label" id="devMouse"></div></div></div>
       </div>
-      <div class="card rgb-card">
-        <div class="card-title"><svg class="i"><use href="#i-bulb"/></svg>RGB-Beleuchtung<span class="hint">über OpenRGB</span></div>
-        <div id="rgbBody"></div>
-      </div>
     </div>
+  </section>
+  <section id="lightPage">
+    <header class="top"><div><div class="eyebrow">Tastatur &amp; Maus</div><div class="title-row"><h1>Beleuchtung</h1></div></div>
+      <div class="top-right"><div class="status" id="fxStatus"><span class="dot"></span><span id="fxStatusText"></span></div>
+        <button class="primary" id="fxRun"><svg class="i"><use id="fxRunIcon" href="#i-play"/></svg><span id="fxRunText"></span></button></div></header>
+    <div id="rgbBody"></div>
+    <section class="card">
+      <div class="card-head"><div class="card-title"><svg class="i"><use href="#i-keyboard"/></svg><span id="previewTitle">Vorschau</span><span class="hint" id="previewHint"></span></div>
+        <div class="paint-tools" id="paintTools">
+          <div class="pal" id="palette"></div><input type="color" id="brush" title="Pinselfarbe">
+          <button class="ghost" id="fillAll">Alles füllen</button>
+        </div></div>
+      <div class="kb light-kb" id="lightKb"></div>
+    </section>
+    <section class="grid">
+      <div class="card">
+        <div class="card-title"><svg class="i"><use href="#i-bulb"/></svg>Effekt</div>
+        <div class="fx-grid" id="fxGrid"></div>
+        <div class="row" id="rowC1"><div><div class="label" id="c1Label">Farbe</div></div>
+          <div class="hotkey-box"><button class="ghost" id="fxAccent">Akzentfarbe</button><input type="color" id="fxColor"></div></div>
+        <div class="row" id="rowC2"><div><div class="label" id="c2Label">Zweite Farbe</div></div><input type="color" id="fxColor2"></div>
+        <div class="row col" id="rowSpeed"><div class="row-head"><div class="label">Tempo</div><span class="desc" id="fxSpeedVal"></span></div>
+          <input class="range" id="fxSpeed" type="range" min="1" max="10"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><svg class="i"><use href="#i-palette"/></svg>Eigene Muster</div>
+        <div class="row"><div><div class="label">Muster</div><div class="desc">Auf der Tastatur oben malen</div></div>
+          <select id="patSelect" class="select"></select></div>
+        <div class="row"><div><div class="label">Grundfarbe</div><div class="desc">Für alle nicht bemalten Tasten</div></div><input type="color" id="patBase"></div>
+        <div class="rgb-actions" style="padding:12px 0 4px"><button class="ghost" id="patNew">Neues Muster</button>
+          <button class="ghost" id="patRename">Umbenennen</button><button class="ghost danger-txt" id="patDelete">Löschen</button></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><svg class="i"><use href="#i-power"/></svg>Extras</div>
+        <div class="row"><div><div class="label">Beim Tippen</div><div class="desc" id="reactDesc"></div></div>
+          <div class="seg" id="reactSeg"><button data-v="none">Aus</button><button data-v="glow">Aufleuchten</button><button data-v="ripple">Wellenring</button></div></div>
+        <div class="row" id="rowReactColor"><div><div class="label">Farbe beim Tippen</div></div><input type="color" id="reactColor"></div>
+        <div class="row"><div><div class="label">Klicker-Modus</div><div class="desc">Läuft der Klicker: Abfolge-Tasten leuchten, Ein/Aus-Taste orange, Esc blitzt rot</div></div>
+          <button class="switch" id="clickerSwitch"></button></div>
+      </div>
+    </section>
+    <section class="card" id="devCard">
+      <div class="card-head"><div class="card-title"><svg class="i"><use href="#i-mouse"/></svg>Geräte<span class="hint">über OpenRGB</span></div>
+        <button class="ghost" id="rgbRelease">Steuerung freigeben</button></div>
+      <div class="rgb-devs-grid" id="rgbList"></div>
+      <div class="desc" id="rgbNote" style="margin-top:10px"></div>
+    </section>
   </section>
 </main>
 
@@ -615,6 +687,30 @@ const EN = {
   "{n} Geräte gefunden. Farbe wählen und übernehmen:": "{n} devices found. Pick a color and apply:",
   "Alle in Akzentfarbe": "All in accent color", "{n} LEDs": "{n} LEDs", "Übernehmen": "Apply",
   "Farbe gesetzt": "Color set",
+  "Beleuchtung": "Lighting", "Tastatur & Maus": "Keyboard & mouse", "Vorschau": "Preview", "Muster malen": "Paint pattern",
+  "Klicken oder ziehen = malen · Rechtsklick = radieren": "Click or drag = paint · Right-click = erase",
+  "So sieht es auf deiner Tastatur aus": "This is how it looks on your keyboard", "Pinselfarbe": "Brush color",
+  "Alles füllen": "Fill all", "Zweite Farbe": "Second color", "Erste Farbe": "First color", "Grundfarbe": "Base color",
+  "Funkenfarbe": "Sparkle color", "Verlauf": "Gradient", "Funkeln": "Twinkle", "Eigenes Muster": "Custom pattern",
+  "Eigene Muster": "Custom patterns", "Muster": "Pattern", "Auf der Tastatur oben malen": "Paint on the keyboard above",
+  "Für alle nicht bemalten Tasten": "For all unpainted keys", "Neues Muster": "New pattern", "Muster umbenennen": "Rename pattern",
+  "Mein Muster": "My pattern", "Extras": "Extras", "Beim Tippen": "While typing", "Aus": "Off", "Aufleuchten": "Light up",
+  "Wellenring": "Ripple", "Keine Reaktion": "No reaction", "Gedrückte Taste leuchtet auf": "Pressed key lights up",
+  "Farbring breitet sich aus": "A ring of color spreads out", "Farbe beim Tippen": "Color while typing", "Klicker-Modus": "Clicker mode",
+  "Läuft der Klicker: Abfolge-Tasten leuchten, Ein/Aus-Taste orange, Esc blitzt rot": "While clicking: sequence keys glow, toggle key orange, Esc flashes red",
+  "Geräte": "Devices", "Leuchtet auf {n} Geräten": "Lighting {n} devices", "Freigegeben": "Released", "Nur Vorschau": "Preview only",
+  "Auf Geräte übertragen": "Apply to devices", "{n} LEDs · einzelne Tasten": "{n} LEDs · per key",
+  "Die Vorschau und deine Muster funktionieren auch ohne OpenRGB.": "The preview and your patterns also work without OpenRGB.",
+  "Warte auf OpenRGB und suche deine Geräte …": "Waiting for OpenRGB and looking for your devices …",
+  "Freigegeben: Deine Geräte zeigen wieder ihre eigene Beleuchtung. OpenRGB startet erst wieder, wenn du hier verbindest.": "Released: your devices show their own lighting again. OpenRGB only starts again when you connect here.",
+  "Wieder verbinden": "Connect again", "Effekt": "Effect", "Läuft flüssig mit ca. 30 Bildern pro Sekunde": "Runs smoothly at about 30 frames per second",
+  "Statisch": "Static", "Atmen": "Breathing", "Welle": "Wave", "Farbwechsel": "Color cycle", "Farbe": "Color",
+  "Effekt starten": "Start effect", "Effekt stoppen": "Stop effect", "Steuerung freigeben": "Release control",
+  "Effekte aus, OpenRGB beenden – deine Geräte zeigen wieder ihre eigene Beleuchtung.": "Effects off, OpenRGB closed – your devices show their own lighting again.",
+  "Diese Geräte steuern": "Control these devices",
+  "OpenRGB läuft als Windows-Dienst und übernimmt deine Geräte schon beim PC-Start. „Steuerung freigeben“ beendet das (Windows fragt einmal nach Erlaubnis).": "OpenRGB runs as a Windows service and takes over your devices at startup. “Release control” ends that (Windows asks for permission once).",
+  "Beim Stoppen und beim Schließen der App bekommt deine Beleuchtung ihren vorherigen Zustand zurück.": "When you stop or close the app, your lighting goes back to how it was.",
+  "Freigeben wurde in der Windows-Abfrage abgelehnt.": "Release was declined in the Windows prompt.",
   "Ursprüngliche Beleuchtung wiederherstellen": "Restore original lighting",
   "Ursprüngliche Beleuchtung wiederhergestellt": "Original lighting restored",
   "Beim Schließen der App wird deine vorherige Beleuchtung automatisch wiederhergestellt.": "When you close the app, your previous lighting is restored automatically.",
@@ -674,6 +770,8 @@ function applyLang() {
   document.documentElement.lang = LANG;
   for (const [n, de, attr] of staticTexts) attr ? n.setAttribute(attr, t(de)) : n.nodeValue = n.nodeValue.replace(/\S.*\S|\S/, t(de));
   buildKeyboard(INIT.keyboards[LANG] || INIT.keyboards.de);  // Englisch = US-QWERTY, Deutsch = QWERTZ
+  buildLightKb();
+  $$("#fxGrid button").forEach((b, i) => b.lastChild.textContent = t(FX[i][1]));  // Effekt-Namen in neuer Sprache
   $$("#langSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === LANG));
   $("#version").textContent = t("Version {v}", { v: INIT.version });
   $("#lockShort").textContent = t("Sperre nach {n} Min. Pause", { n: INIT.lock_minutes });
@@ -726,69 +824,222 @@ function applyAccent(hex) {
   $$("#rgbList input[type=color]").forEach((i) => i.value = hex);  // RGB-Vorschlag folgt der Akzentfarbe
 }
 
-let rgbShown = "", rgbStarted = false;
+// ---------- Beleuchtung: Effekte, eigene Muster (malen), Live-Vorschau ----------
+const FX = [["static", "Statisch"], ["breathe", "Atmen"], ["wave", "Welle"], ["cycle", "Farbwechsel"],
+  ["gradient", "Verlauf"], ["twinkle", "Funkeln"], ["pattern", "Eigenes Muster"]];
+const PALETTE = ["#ffffff", "#ff2d55", "#ff9f0a", "#ffd60a", "#3ddc97", "#22d3ee", "#5b9dff", "#a78bfa", "#000000"];
+let lightKeys = [], brush = "#ff2d55", patDraft = null, patName = "", painting = 0, saveTimer = null, rgbShown = "", rgbStarted = false;
+const presses = {};  // Vorschau: Taste -> Zeitpunkt des Drückens
+const hex2 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixc = (a, b, k) => (k = Math.min(1, Math.max(0, k)), a.map((v, i) => Math.round(v + (b[i] - v) * k)));
+const scalec = (c, k) => c.map((v) => Math.min(255, Math.round(v * k)));
+function hsvc(h) {
+  const i = Math.floor(h * 6) % 6, f = h * 6 % 1, q = 1 - f;
+  return [[1, f, 0], [q, 1, 0], [0, 1, f], [0, q, 1], [f, 0, 1], [1, 0, q]][i].map((v) => Math.round(v * 255));
+}
+
+function buildLightKb() {
+  const kb = $("#lightKb");
+  kb.innerHTML = "";
+  lightKeys = [];
+  for (const k of INIT.keyboards[LANG] || INIT.keyboards.de) {
+    const el = document.createElement("button");
+    el.className = "key" + (k.label.length > 3 ? " small" : "");
+    el.textContent = k.label;
+    Object.assign(el.style, { left: `${k.x / 23 * 100}%`, top: `${k.y / 6.25 * 100}%`,
+      width: `calc(${k.w / 23 * 100}% - 5px)`, height: `calc(${k.h / 6.25 * 100}% - 5px)` });
+    el.addEventListener("pointerdown", (e) => { painting = e.button === 2 ? 2 : 1; paint(k.vk); e.preventDefault(); });
+    el.addEventListener("pointerenter", () => painting && paint(k.vk));
+    kb.appendChild(el);
+    lightKeys.push({ el, vk: k.vk, cx: k.x + k.w / 2, cy: k.y + k.h / 2 });
+  }
+}
+
+// Malen geht nur im Muster-Modus; Rechtsklick radiert (Taste bekommt wieder die Grundfarbe)
+function paint(vk) {
+  if (S.rgb_cfg.mode !== "pattern" || !patDraft) return;
+  if (painting === 2) delete patDraft.keys[vk]; else patDraft.keys[vk] = brush;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => api.pattern_save(patName, patDraft), 350);
+}
+window.addEventListener("pointerup", () => painting = 0);
+
+function previewColors(t) {
+  const c = S.rgb_cfg, p = S.p, now = performance.now() / 1000;
+  const c1 = hex2(c.color), c2 = hex2(c.color2), rc = hex2(c.react_color), base = t * c.speed * 0.04;
+  const breath = 0.12 + 0.88 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t * c.speed * 0.07));
+  const pat = c.mode === "pattern" ? (patDraft || S.patterns[c.pattern] || { base: c.color, keys: {} }) : null;
+  const clicker = c.clicker && S.running, seq = new Set(p.seq.map(stepVk).filter(Boolean));
+  for (const k of lightKeys) {
+    const fx = k.cx / 23;
+    let col;
+    if (c.mode === "static") col = c1;
+    else if (c.mode === "breathe") col = scalec(c1, breath);
+    else if (c.mode === "wave") col = hsvc((base + fx * 0.8) % 1);
+    else if (c.mode === "cycle") col = hsvc(base % 1);
+    else if (c.mode === "gradient") col = mixc(c1, c2, 0.5 - 0.5 * Math.cos(2 * Math.PI * (fx * 0.5 + base * 0.3)));
+    else if (c.mode === "twinkle") {
+      k.sp = k.sp && now - k.sp < 0.9 ? k.sp : (Math.random() < 0.004 * c.speed ? now : 0);
+      col = k.sp ? mixc(scalec(c1, 0.15), c2, 1 - (now - k.sp) / 0.9) : scalec(c1, 0.15);
+    } else col = hex2(pat.keys[k.vk] || pat.base);
+    if (c.react === "glow" && presses[k.vk]) col = mixc(col, rc, 1 - (now - presses[k.vk]) / 0.7);
+    if (c.react === "ripple") for (const [vk, t0] of Object.entries(presses)) {
+      const src = lightKeys.find((q) => q.vk === +vk);
+      if (!src) continue;
+      const age = now - t0, d = Math.hypot(k.cx - src.cx, (k.cy - src.cy) * 1.1);
+      col = mixc(col, rc, Math.max(0, 1 - Math.abs(d - age * 16) / 1.6) * Math.max(0, 1 - age / 1.1));
+    }
+    if (clicker) col = seq.has(k.vk) ? hex2(S.accent) : k.vk === p.hotkey ? [245, 165, 36] : scalec(col, 0.25);
+    const [r, g, b] = col, glow = (r + g + b) / 765;
+    k.el.style.background = `rgb(${r} ${g} ${b})`;
+    k.el.style.boxShadow = `0 0 ${6 + glow * 14}px rgb(${r} ${g} ${b} / ${0.25 + glow * 0.35}), inset 0 -2px 0 rgba(0,0,0,.35)`;
+    k.el.style.borderColor = `rgb(${r} ${g} ${b} / .7)`;
+  }
+  for (const [vk, t0] of Object.entries(presses)) if (now - t0 > 1.2) delete presses[vk];
+}
+let tStart = performance.now();
+(function loop() {
+  if (S && document.body.classList.contains("page-light") && lightKeys.length) previewColors((performance.now() - tStart) / 1000);
+  requestAnimationFrame(loop);
+})();
+window.addEventListener("keydown", (e) => { if (e.keyCode) presses[e.keyCode] = performance.now() / 1000; });
+
 function renderRgb() {
-  const body = $("#rgbBody");
-  const r = S?.rgb;
-  if (!body || !INIT || !r) return;
-  const key = JSON.stringify(r) + LANG;
-  if (key === rgbShown) return;  // nur neu zeichnen, wenn sich etwas geändert hat (sonst gehen Farbwahlen verloren)
+  if (!S || !INIT || !S.rgb_cfg) return;
+  const r = S.rgb, c = S.rgb_cfg;
+  // Steuerelemente
+  $$("#fxGrid button").forEach((b) => b.classList.toggle("on", b.dataset.v === c.mode));
+  const solid = ["static", "breathe", "gradient", "twinkle"].includes(c.mode);
+  $("#rowC1").style.display = solid ? "" : "none";
+  $("#rowC2").style.display = ["gradient", "twinkle"].includes(c.mode) ? "" : "none";
+  $("#rowSpeed").style.display = ["static", "pattern"].includes(c.mode) ? "none" : "";
+  $("#c1Label").textContent = t(c.mode === "twinkle" ? "Grundfarbe" : c.mode === "gradient" ? "Erste Farbe" : "Farbe");
+  $("#c2Label").textContent = t(c.mode === "twinkle" ? "Funkenfarbe" : "Zweite Farbe");
+  for (const [id, k] of [["#fxColor", "color"], ["#fxColor2", "color2"], ["#reactColor", "react_color"]])
+    if (document.activeElement !== $(id)) $(id).value = c[k];
+  if (document.activeElement !== $("#fxSpeed")) { $("#fxSpeed").value = c.speed; $("#fxSpeed").style.setProperty("--p", (c.speed - 1) / 9 * 100 + "%"); }
+  $("#fxSpeedVal").textContent = c.speed;
+  segOnV("#reactSeg", c.react);
+  $("#reactDesc").textContent = t({ none: "Keine Reaktion", glow: "Gedrückte Taste leuchtet auf", ripple: "Farbring breitet sich aus" }[c.react]);
+  $("#rowReactColor").style.display = c.react === "none" ? "none" : "";
+  $("#clickerSwitch").classList.toggle("on", c.clicker);
+  // Muster
+  const names = Object.keys(S.patterns);
+  const sel = $("#patSelect");
+  if (document.activeElement !== sel) {
+    sel.innerHTML = names.map((n) => `<option></option>`).join("");
+    [...sel.options].forEach((o, i) => o.value = o.textContent = names[i]);
+    sel.value = c.pattern && S.patterns[c.pattern] ? c.pattern : names[0] || "";
+  }
+  const want = sel.value;
+  if (want !== patName || !patDraft || (!saveTimer && JSON.stringify(patDraft) !== JSON.stringify(S.patterns[want]))) {
+    patName = want;
+    patDraft = want ? JSON.parse(JSON.stringify(S.patterns[want])) : null;
+  }
+  if (patDraft && document.activeElement !== $("#patBase")) $("#patBase").value = patDraft.base;
+  const editing = c.mode === "pattern";
+  $("#paintTools").style.visibility = editing && patDraft ? "visible" : "hidden";
+  $("#previewTitle").textContent = t(editing ? "Muster malen" : "Vorschau");
+  $("#previewHint").textContent = t(editing ? "Klicken oder ziehen = malen · Rechtsklick = radieren" : "So sieht es auf deiner Tastatur aus");
+  $("#patRename").disabled = $("#patDelete").disabled = !patDraft;
+  // Status + Start
+  const on = c.on && r.state === "ok";
+  $("#fxStatus").className = "status " + (on ? "green" : r.state === "ok" ? "" : "amber");
+  $("#fxStatusText").textContent = on ? t("Leuchtet auf {n} Geräten", { n: r.devices.filter((d) => d.leds && !c.off.includes(d.name)).length })
+    : r.state === "ok" ? t("Bereit") : r.state === "released" ? t("Freigegeben") : t("Nur Vorschau");
+  $("#fxRun").className = "primary" + (c.on ? " stop" : "");
+  $("#fxRun").style.display = r.state === "ok" ? "" : "none";
+  $("#fxRunIcon").setAttribute("href", c.on ? "#i-stop" : "#i-play");
+  $("#fxRunText").textContent = t(c.on ? "Effekt stoppen" : "Auf Geräte übertragen");
+  // Einrichtung / Geräte
+  const key = JSON.stringify([r, c.off]) + LANG;
+  if (key === rgbShown) return;
   rgbShown = key;
-  const wait = (text) => { body.innerHTML = `<div class="rgb-wait"><span class="spin"></span><span>${text}</span></div>`; };
-  if (r.state === "idle" || r.state === "scanning") return wait(t("Suche nach OpenRGB …"));
-  if (r.state === "starting") return wait(t("OpenRGB wird im Hintergrund gestartet und sucht deine Geräte …"));
-  if (r.state === "installing") return wait(t("OpenRGB wird installiert … Falls Windows nachfragt, bitte mit „Ja“ bestätigen."));
-  if (r.state === "missing" || r.state === "failed") {
-    const reason = { winget: "Der Windows-Paketmanager (winget) fehlt auf diesem PC.", install: "Die Installation wurde abgebrochen oder abgelehnt.",
-      timeout: "Die Installation hat zu lange gedauert.", start: "OpenRGB ließ sich nicht starten." }[r.reason];
-    body.innerHTML = r.state === "missing"
-      ? `<div class="desc">${t("Für die echten Lichter deiner Tastatur und Maus braucht die App das kostenlose Programm OpenRGB. Die App kann es für dich einrichten und startet es danach immer selbst im Hintergrund.")}</div>`
-      : `<div class="desc warn">${t("Das automatische Einrichten hat nicht geklappt.")} ${reason ? t(reason) : ""}</div>`;
-    body.insertAdjacentHTML("beforeend", `<div class="rgb-actions" style="margin-top:14px">
-      <button class="primary" id="rgbSetup" style="height:32px;padding:0 14px">${t(r.state === "missing" ? "OpenRGB automatisch einrichten" : "Nochmal versuchen")}</button>
-      <button class="ghost" id="rgbSite">${t("OpenRGB-Webseite öffnen")}</button></div>
-      <div class="desc" style="margin-top:10px">${t("Quelle: offizielles Paket über den Windows-Paketmanager (winget). Windows fragt dabei einmal nach Erlaubnis.")}</div>`);
-    $("#rgbSetup").onclick = () => api.rgb_auto(true);
-    $("#rgbSite").onclick = () => api.open_openrgb();
-    return;
-  }
-  const lit = r.devices.filter((d) => d.leds > 0);
-  if (!lit.length) {
-    body.innerHTML = `<div class="desc">${t("OpenRGB läuft, hat aber keine Geräte mit Beleuchtung gefunden, die es unterstützt.")}</div>
-      <div class="rgb-actions" style="margin-top:12px"><button class="ghost" id="rgbRescan">${t("Erneut suchen")}</button></div>`;
-    $("#rgbRescan").onclick = () => api.rgb_auto(false);
-    return;
-  }
-  body.innerHTML = `<div class="desc">${t("{n} Geräte gefunden. Farbe wählen und übernehmen:", { n: lit.length })}</div>
-    <div id="rgbList"></div>
-    <div class="rgb-actions" style="margin-top:12px"><button class="primary" id="rgbAllAccent" style="height:30px;padding:0 14px">${t("Alle in Akzentfarbe")}</button>
-    ${r.changed ? `<button class="ghost" id="rgbRestore">${t("Ursprüngliche Beleuchtung wiederherstellen")}</button>` : ""}
-    <button class="ghost" id="rgbRescan">${t("Erneut suchen")}</button></div>
-    <div class="desc" style="margin-top:10px">${t("Beim Schließen der App wird deine vorherige Beleuchtung automatisch wiederhergestellt.")}</div>`;
-  r.devices.forEach((d, i) => {
-    if (!d.leds) return;
+  renderSetup(r);
+  $("#devCard").style.display = r.state === "ok" ? "" : "none";
+  $("#rgbNote").textContent = t(r.service === "running"
+    ? "OpenRGB läuft als Windows-Dienst und übernimmt deine Geräte schon beim PC-Start. „Steuerung freigeben“ beendet das (Windows fragt einmal nach Erlaubnis)."
+    : "Beim Stoppen und beim Schließen der App bekommt deine Beleuchtung ihren vorherigen Zustand zurück.")
+    + (r.reason === "release_denied" ? " " + t("Freigeben wurde in der Windows-Abfrage abgelehnt.") : "");
+  const list = $("#rgbList");
+  list.innerHTML = "";
+  for (const d of r.devices.filter((d) => d.leds > 0)) {
     const row = document.createElement("div");
     row.className = "rgb-dev";
-    row.innerHTML = `<div class="grow"><div class="label"></div><div class="desc">${t("{n} LEDs", { n: d.leds })}</div></div>
-      <input type="color" value="${S.accent || "#3ddc97"}"><button class="ghost">${t("Übernehmen")}</button>`;
+    const enabled = !c.off.includes(d.name);
+    row.innerHTML = `<div class="grow"><div class="label"></div><div class="desc"></div></div><button class="switch ${enabled ? "on" : ""}"></button>`;
     row.querySelector(".label").textContent = d.name;
-    row.querySelector("button").onclick = async () => {
-      toast(t((await api.rgb_set(i, row.querySelector("input").value)) ? "Farbe gesetzt" : "OpenRGB antwortet nicht"));
-    };
-    $("#rgbList").appendChild(row);
-  });
-  $("#rgbRestore")?.addEventListener("click", async () => {
-    const n = await api.rgb_restore();
-    toast(t(n > 0 ? "Ursprüngliche Beleuchtung wiederhergestellt" : "OpenRGB antwortet nicht"));
-  });
-  $("#rgbAllAccent").onclick = async () => toast(t((await api.rgb_set(-1, S.accent)) ? "Farbe gesetzt" : "OpenRGB antwortet nicht"));
-  $("#rgbRescan").onclick = () => api.rgb_auto(false);
+    row.querySelector(".desc").textContent = d.keys ? t("{n} LEDs · einzelne Tasten", { n: d.leds }) : t("{n} LEDs", { n: d.leds });
+    row.querySelector(".switch").onclick = () => api.rgb_device(d.name, !enabled);
+    list.appendChild(row);
+  }
+}
+function segOnV(sel, v) { $$(sel + " button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); }
+
+function renderSetup(r) {
+  const body = $("#rgbBody");
+  const wait = (text) => body.innerHTML = `<div class="rgb-wait"><span class="spin"></span><span>${text}</span></div>`;
+  if (r.state === "ok") return body.innerHTML = "";
+  if (r.state === "idle" || r.state === "scanning") return wait(t("Suche nach OpenRGB …"));
+  if (r.state === "starting") return wait(t("Warte auf OpenRGB und suche deine Geräte …"));
+  if (r.state === "installing") return wait(t("OpenRGB wird installiert … Falls Windows nachfragt, bitte mit „Ja“ bestätigen."));
+  if (r.state === "released") {
+    body.innerHTML = `<div class="desc">${t("Freigegeben: Deine Geräte zeigen wieder ihre eigene Beleuchtung. OpenRGB startet erst wieder, wenn du hier verbindest.")}</div>
+      <div class="rgb-actions" style="margin-top:12px"><button class="primary" id="rgbConnect" style="height:32px;padding:0 14px">${t("Wieder verbinden")}</button></div>`;
+    return $("#rgbConnect").onclick = () => api.rgb_auto(false);
+  }
+  if (r.state === "ok" && !r.devices.some((d) => d.leds)) return;
+  const reason = { winget: "Der Windows-Paketmanager (winget) fehlt auf diesem PC.", install: "Die Installation wurde abgebrochen oder abgelehnt.",
+    timeout: "Die Installation hat zu lange gedauert.", start: "OpenRGB ließ sich nicht starten." }[r.reason];
+  body.innerHTML = (r.state === "missing"
+    ? `<div class="desc">${t("Für die echten Lichter deiner Tastatur und Maus braucht die App das kostenlose Programm OpenRGB. Die App kann es für dich einrichten und startet es danach immer selbst im Hintergrund.")}</div>`
+    : `<div class="desc warn">${t("Das automatische Einrichten hat nicht geklappt.")} ${reason ? t(reason) : ""}</div>`)
+    + `<div class="rgb-actions" style="margin-top:12px"><button class="primary" id="rgbSetup" style="height:32px;padding:0 14px">${t(r.state === "missing" ? "OpenRGB automatisch einrichten" : "Nochmal versuchen")}</button>
+      <button class="ghost" id="rgbSite">${t("OpenRGB-Webseite öffnen")}</button></div>
+      <div class="desc" style="margin-top:8px">${t("Die Vorschau und deine Muster funktionieren auch ohne OpenRGB.")}</div>`;
+  $("#rgbSetup").onclick = () => api.rgb_auto(true);
+  $("#rgbSite").onclick = () => api.open_openrgb();
+}
+
+function initLight() {
+  $("#fxGrid").innerHTML = FX.map(([v, n]) => `<button data-v="${v}"><span class="sw-prev fx-${v}"></span><span>${t(n)}</span></button>`).join("");
+  $$("#fxGrid button").forEach((b) => b.onclick = () => api.rgb_effect({ mode: b.dataset.v, on: S.rgb_cfg.on }));
+  $("#palette").innerHTML = PALETTE.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === brush ? "on" : ""}"></button>`).join("");
+  $$("#palette button").forEach((b) => b.onclick = () => { brush = b.dataset.c; $("#brush").value = brush; $$("#palette button").forEach((x) => x.classList.toggle("on", x === b)); });
+  $("#brush").value = brush;
+  $("#brush").addEventListener("input", (e) => { brush = e.target.value; $$("#palette button").forEach((x) => x.classList.remove("on")); });
+  $("#fillAll").onclick = () => { if (!patDraft) return; for (const k of lightKeys) patDraft.keys[k.vk] = brush; api.pattern_save(patName, patDraft); };
+  $("#fxColor").addEventListener("change", (e) => api.rgb_effect({ color: e.target.value, on: S.rgb_cfg.on }));
+  $("#fxColor2").addEventListener("change", (e) => api.rgb_effect({ color2: e.target.value, on: S.rgb_cfg.on }));
+  $("#fxAccent").onclick = () => api.rgb_effect({ color: S.accent, on: S.rgb_cfg.on });
+  $("#fxSpeed").addEventListener("input", (e) => { S.rgb_cfg.speed = +e.target.value; $("#fxSpeedVal").textContent = e.target.value; e.target.style.setProperty("--p", (e.target.value - 1) / 9 * 100 + "%"); });
+  $("#fxSpeed").addEventListener("change", (e) => api.rgb_effect({ speed: +e.target.value, on: S.rgb_cfg.on }));
+  $$("#reactSeg button").forEach((b) => b.onclick = () => api.rgb_effect({ react: b.dataset.v, on: S.rgb_cfg.on }));
+  $("#reactColor").addEventListener("change", (e) => api.rgb_effect({ react_color: e.target.value, on: S.rgb_cfg.on }));
+  $("#clickerSwitch").onclick = () => api.rgb_effect({ clicker: !S.rgb_cfg.clicker, on: S.rgb_cfg.on });
+  $("#fxRun").onclick = () => S.rgb_cfg.on ? api.rgb_restore() : api.rgb_effect({ on: true });
+  $("#rgbRelease").onclick = () => api.rgb_release();
+  $("#patSelect").onchange = (e) => { api.rgb_effect({ mode: "pattern", pattern: e.target.value, on: S.rgb_cfg.on }); e.target.blur(); };
+  $("#patBase").addEventListener("change", (e) => { if (patDraft) { patDraft.base = e.target.value; api.pattern_save(patName, patDraft); } });
+  $("#patNew").onclick = async () => {
+    const n = await dialog({ title: t("Neues Muster"), input: t("Mein Muster") });
+    if (n) api.pattern_save(n, { base: "#101830", keys: {} });
+  };
+  $("#patRename").onclick = async () => {
+    const n = await dialog({ title: t("Muster umbenennen"), input: patName });
+    if (n && n !== patName && patDraft) { await api.pattern_save(n, patDraft); api.pattern_delete(patName); }
+  };
+  $("#patDelete").onclick = async () => {
+    if (await dialog({ title: t("„{n}“ löschen?", { n: patName }), ok: "Löschen", danger: true })) api.pattern_delete(patName);
+  };
+  $("#lightKb").addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
 function showPage(page) {
   document.body.classList.toggle("page-look", page === "look");
+  document.body.classList.toggle("page-light", page === "light");
   $$(".tab").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
-  if (page === "look" && !rgbStarted) { rgbStarted = true; api.rgb_auto(false); }  // findet/startet OpenRGB selbst
+  if (page === "light" && !rgbStarted) { rgbStarted = true; api.rgb_auto(false); }  // findet/startet OpenRGB selbst
 }
 
 window.render = (s) => {
@@ -995,6 +1246,7 @@ window.addEventListener("pywebviewready", async () => {
   INIT = await api.init();
   NAMES = INIT.names; NAMES_EN = INIT.names_en;
   initMouse();
+  initLight();
   collectStatic();
   LANG = INIT.state.lang;
   applyLang();
