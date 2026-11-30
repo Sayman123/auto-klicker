@@ -5,6 +5,8 @@ import os
 import queue
 import random
 import re
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,7 +18,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -81,6 +83,33 @@ NAMES = {vk: label for label, vk in MOUSE_KEYS}
 for k in KEYS:
     NAMES.setdefault(k[1], "Num " + k[0] if 0x60 <= k[1] <= 0x6F else k[0])
 NAMES[0x01], NAMES[0x02], NAMES[0x04] = "Linksklick", "Rechtsklick", "Mittelklick"
+
+# Englisches Layout (US-QWERTY): gleiche Tasten-Codes, andere Beschriftung und Anordnung
+KEYS_DE, KEYS = KEYS, []
+row(0, 0, [("Esc", 0x1B, 1), (None, 0, 1)] + [(f"F{i}", 0x6F + i, 1) for i in range(1, 5)] + [(None, 0, .5)]
+    + [(f"F{i}", 0x6F + i, 1) for i in range(5, 9)] + [(None, 0, .5)] + [(f"F{i}", 0x6F + i, 1) for i in range(9, 13)])
+row(1.25, 0, [("`", 0xC0, 1)] + letters("1234567890") + [("-", 0xBD, 1), ("=", 0xBB, 1), ("⌫", 0x08, 2)])
+row(2.25, 0, [("Tab", 0x09, 1.5)] + letters("QWERTYUIOP") + [("[", 0xDB, 1), ("]", 0xDD, 1), ("\\", 0xDC, 1.5)])
+row(3.25, 0, [("Caps", 0x14, 1.75)] + letters("ASDFGHJKL") + [(";", 0xBA, 1), ("'", 0xDE, 1), ("Enter", 0x0D, 2.25)])
+row(4.25, 0, [("Shift", 0xA0, 2.25)] + letters("ZXCVBNM") + [(",", 0xBC, 1), (".", 0xBE, 1), ("/", 0xBF, 1), ("Shift", 0xA1, 2.75)])
+row(5.25, 0, [("Ctrl", 0xA2, 1.5), ("Win", 0x5B, 1.25), ("Alt", 0xA4, 1.25), ("Space", 0x20, 7),
+              ("Alt", 0xA5, 1.25), ("Menu", 0x5D, 1.25), ("Ctrl", 0xA3, 1.5)])
+row(1.25, 15.5, [("Ins", 0x2D, 1), ("Home", 0x24, 1), ("PgUp", 0x21, 1)])
+row(2.25, 15.5, [("Del", 0x2E, 1), ("End", 0x23, 1), ("PgDn", 0x22, 1)])
+row(4.25, 16.5, [("↑", 0x26, 1)])
+row(5.25, 15.5, [("←", 0x25, 1), ("↓", 0x28, 1), ("→", 0x27, 1)])
+row(1.25, 19, [("Num", 0x90, 1), ("/", 0x6F, 1), ("*", 0x6A, 1), ("-", 0x6D, 1)])
+row(2.25, 19, [("7", 0x67, 1), ("8", 0x68, 1), ("9", 0x69, 1)])
+row(3.25, 19, [("4", 0x64, 1), ("5", 0x65, 1), ("6", 0x66, 1)])
+row(4.25, 19, [("1", 0x61, 1), ("2", 0x62, 1), ("3", 0x63, 1)])
+row(5.25, 19, [("0", 0x60, 2), (".", 0x6E, 1)])
+KEYS += [("+", 0x6B, 22, 2.25, 1, 2), ("Enter", 0x0D, 22, 4.25, 1, 2)]
+KEYS_EN, KEYS = KEYS, KEYS_DE
+NAMES_EN = {0x01: "Left click", 0x02: "Right click", 0x04: "Middle click", 0x05: "Side 1", 0x06: "Side 2", 0xA5: "Right Alt"}
+for k in KEYS_EN:
+    NAMES_EN.setdefault(k[1], "Num " + k[0] if 0x60 <= k[1] <= 0x6F else k[0])
+NAMES_EN.update({vk: n for vk, n in ((0xE2, "<"),) if vk not in NAMES_EN})  # nur im deutschen Layout vorhanden
+assert set(NAMES_EN) == set(NAMES) and NAMES_EN[0xDB] == "[" and NAMES[0xDB] == "ß"
 MOUSE = {0x01: (0x02, 0x04, 0), 0x02: (0x08, 0x10, 0), 0x04: (0x20, 0x40, 0), 0x05: (0x80, 0x100, 1), 0x06: (0x80, 0x100, 2)}
 EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x6F, 0xA3, 0xA5, 0x5B, 0x5D}
 
@@ -110,6 +139,14 @@ def timing(rate, jitter_pct, hold_ms):
     interval = max(2, round(interval))
     return interval, max(1, min(hold_ms, interval // 2))
 
+
+def hex_rgb(value):
+    if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+    return None
+
+
+assert hex_rgb("#3ddc97") == (61, 220, 151) and hex_rgb("rot") is None
 
 # ---------- Einstellungen & Profile ----------
 DEFAULTS = {"seq": [0x01], "hotkey": 0x60, "pos": None, "rate": 10, "count": 0, "random": False, "jitter": 20,
@@ -222,6 +259,7 @@ window_pos, mini_pos = data.get("window"), data.get("mini")
 seen_version = data.get("seen") if had_settings else VERSION  # Neuinstallation: kein „Was ist neu“
 system_lang = "de" if kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x07 else "en"  # Standard: Windows-Sprache
 lang = data.get("lang") if data.get("lang") in TITLES else system_lang
+accent = data.get("accent") if hex_rgb(data.get("accent")) else "#3ddc97"
 TEXTS = {
     "running": ("Auto-Klicker läuft  ·  Esc = Not-Aus", "Auto Clicker running  ·  Esc = emergency stop"),
     "stopped": ("Gestoppt", "Stopped"), "esc": ("Not-Aus", "Emergency stop"),
@@ -253,7 +291,7 @@ def prof():
 def save():
     with lock, open(SETTINGS, "w", encoding="utf-8") as f:
         json.dump({"current": current, "profiles": profiles, "window": window_pos, "mini": mini_pos, "lang": lang,
-                   "seen": seen_version}, f, indent=1)
+                   "seen": seen_version, "accent": accent}, f, indent=1)
 
 
 def is_locked():
@@ -263,7 +301,8 @@ def is_locked():
 def snapshot():
     return {"profiles": list(profiles), "current": current, "p": prof(), "running": running, "done": done, "rounds": rounds,
             "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown),
-            "lang": lang, "update": update_info, "recording": recording, "mini": mini, "whatsnew": whatsnew}
+            "lang": lang, "update": update_info, "recording": recording, "mini": mini, "whatsnew": whatsnew,
+            "devices": devices, "accent": accent}
 
 
 # ---------- Updates über GitHub-Releases ----------
@@ -602,6 +641,186 @@ def finish_recording(events, end):
     push()
 
 
+# ---------- Geräte erkennen (Marke und Modell von Tastatur und Maus) ----------
+VENDORS = {"046D": "Logitech", "1532": "Razer", "1B1C": "Corsair", "1038": "SteelSeries", "0951": "HyperX",
+           "045E": "Microsoft", "046A": "Cherry", "0B05": "ASUS", "1E7D": "Roccat", "3434": "Keychron",
+           "2516": "Cooler Master", "258A": "Glorious", "320F": "Glorious", "1EA7": "Sharkoon", "3367": "Endgame Gear"}
+DEVICE_PS = r"""
+$d = @(Get-PnpDevice -Class Keyboard, Mouse -PresentOnly -ErrorAction SilentlyContinue)
+if (-not $d) { '[]'; exit }
+$par = @{}; Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue | ForEach-Object { $par[$_.InstanceId] = [string]$_.Data }
+$ids = @($par.Values | Where-Object { $_ } | Sort-Object -Unique)
+$nm = @{}; if ($ids) { Get-PnpDeviceProperty -InstanceId $ids -KeyName DEVPKEY_Device_BusReportedDeviceDesc -ErrorAction SilentlyContinue | ForEach-Object { $nm[$_.InstanceId] = [string]$_.Data } }
+@($d | ForEach-Object {
+  $p = $par[$_.InstanceId]
+  if (-not $p) { $p = [string](Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue).Data }
+  $n = if ($p) { $nm[$p] } else { $null }
+  if ($p -and -not $n) { $n = [string](Get-PnpDeviceProperty -InstanceId $p -KeyName DEVPKEY_Device_BusReportedDeviceDesc -ErrorAction SilentlyContinue).Data; $nm[$p] = $n }
+  [pscustomobject]@{ c = [string]$_.Class; id = [string]$_.InstanceId; n = $n }
+}) | ConvertTo-Json -Compress
+"""
+
+
+def pick_devices(entries):
+    """Aus Windows-Geräteliste je eine Tastatur und eine Maus mit Namen wählen.
+    Windows meldet jede Schnittstelle einzeln; Gaming-Geräte haben oft Maus- UND Tastatur-Schnittstellen.
+    Darum nach Gerät (Hersteller-/Produkt-ID) gruppieren: die erste Schnittstelle (MI_00) sagt, was es ist."""
+    groups = {}
+    for e in entries:
+        if e.get("n"):
+            key = re.search(r"VID_[0-9A-F]{4}&PID_[0-9A-F]{4}", e["id"].upper())
+            groups.setdefault(key.group(0) if key else e["id"], []).append(e)
+    found = {}
+    for items in sorted(groups.values(), key=lambda g: "dock" in g[0]["n"].lower()):  # Ladestationen zuletzt
+        name = re.sub(r"\s+(Wireless |USB |Gaming )?(Dongle|Receiver)$", "", items[0]["n"].strip(), flags=re.I)
+        low = name.lower()
+        primary = next((e for e in items if "MI_00" in e["id"].upper()), items[0])
+        kind = "Mouse" if re.search(r"mouse|maus", low) else "Keyboard" if re.search(r"keyboard|tastatur", low) else primary["c"]
+        vid = re.search(r"VID_([0-9A-F]{4})", primary["id"].upper())
+        brand = VENDORS.get(vid.group(1)) if vid else None
+        if brand and brand.lower() not in low and not (brand == "HyperX" and "hp" in low):
+            name = f"{brand} {name}"
+        found.setdefault(kind, name)
+    return {"keyboard": found.get("Keyboard"), "mouse": found.get("Mouse")}
+
+
+# echte Daten (HyperX-Tastatur mit Maus-Schnittstelle, Razer-Maus mit Tastatur-Schnittstellen und Ladestation)
+_sample = [{"c": "Mouse", "id": r"HID\VID_1532&PID_007E&MI_00\x", "n": "Razer Mouse Dock"},
+           {"c": "Keyboard", "id": r"HID\VID_1532&PID_007E&MI_01&COL01\x", "n": "Razer Mouse Dock"},
+           {"c": "Mouse", "id": r"HID\VID_03F0&PID_0591&MI_01&COL01\x", "n": "HyperX Alloy Origins"},
+           {"c": "Keyboard", "id": r"HID\VID_1532&PID_007B&MI_02\x", "n": "Razer Viper Ultimate Dongle"},
+           {"c": "Keyboard", "id": r"HID\VID_1532&PID_007B&MI_01&COL01\x", "n": "Razer Viper Ultimate Dongle"},
+           {"c": "Keyboard", "id": r"HID\VID_03F0&PID_0591&MI_02\x", "n": "HyperX Alloy Origins"},
+           {"c": "Mouse", "id": r"HID\VID_1532&PID_007B&MI_00\x", "n": "Razer Viper Ultimate Dongle"},
+           {"c": "Keyboard", "id": r"HID\VID_03F0&PID_0591&MI_00\x", "n": "HyperX Alloy Origins"},
+           {"c": "Keyboard", "id": r"HID\VID_1532&PID_007E&MI_02\x", "n": "Razer Mouse Dock"}]
+assert pick_devices(_sample) == {"keyboard": "HyperX Alloy Origins", "mouse": "Razer Viper Ultimate"}
+assert pick_devices([{"c": "Mouse", "id": r"HID\VID_046D&PID_C08B&MI_00\x", "n": "G502 HERO Gaming Mouse"}])["mouse"] == "Logitech G502 HERO Gaming Mouse"
+devices = {"keyboard": None, "mouse": None}
+
+
+def detect_devices():
+    global devices
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", DEVICE_PS], capture_output=True, text=True,
+                             timeout=30, creationflags=0x08000000).stdout.strip()
+        entries = json.loads(out) if out else []
+        devices = pick_devices(entries if isinstance(entries, list) else [entries])
+        push()
+    except Exception:
+        pass  # dann eben ohne Markennamen
+
+
+# ---------- RGB-Beleuchtung über OpenRGB (SDK-Server, Port 6742) ----------
+def parse_controller(d):
+    """Gerätedaten aus dem OpenRGB-Protokoll (Version 0) lesen: Name und Anzahl der LEDs."""
+    o = 8  # data_size + type
+
+    def u16():
+        nonlocal o
+        o += 2
+        return struct.unpack_from("<H", d, o - 2)[0]
+
+    def text():
+        nonlocal o
+        n = u16()
+        o += n
+        return d[o - n:o].rstrip(b"\0").decode("utf-8", "replace")
+
+    name = text()
+    for _ in range(4):  # description, version, serial, location
+        text()
+    modes = u16()
+    o += 4  # active_mode
+    for _ in range(modes):
+        text()
+        o += 4 * 9  # value, flags, speed_min/max, colors_min/max, speed, direction, color_mode
+        n = u16()  # Farben des Modus (erst lesen, dann weiterrücken: o += u16() verliert sonst 2 Bytes)
+        o += 4 * n
+    for _ in range(u16()):  # Zonen
+        text()
+        o += 4 + 12  # type, leds_min, leds_max, leds_count
+        n = u16()  # Matrix (Länge in Bytes, inkl. Höhe/Breite)
+        o += n
+    for _ in range(u16()):  # LEDs
+        text()
+        o += 4
+    colors = u16()
+    if o + 4 * colors > len(d):
+        raise ValueError("Gerätedaten zu kurz")
+    return {"name": name, "leds": colors}
+
+
+class OpenRGB:
+    def __init__(self):
+        self.sock, self.lock, self.devices = None, threading.Lock(), []
+
+    def _send(self, dev, pid, data=b""):
+        self.sock.sendall(b"ORGB" + struct.pack("<III", dev, pid, len(data)) + data)
+
+    def _read(self, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = self.sock.recv(n - len(buf))
+            if not chunk:
+                raise OSError("Verbindung getrennt")
+            buf += chunk
+        return buf
+
+    def _recv(self):
+        head = self._read(16)
+        if head[:4] != b"ORGB":
+            raise OSError("kein OpenRGB")
+        size = struct.unpack("<I", head[12:16])[0]
+        if size > 4_000_000:
+            raise OSError("Antwort zu groß")
+        return self._read(size)
+
+    def _close(self):
+        try:
+            self.sock and self.sock.close()
+        finally:
+            self.sock = None
+
+    def scan(self):
+        """Verbindet sich mit OpenRGB und liest die Geräte. None = OpenRGB läuft nicht (oder SDK-Server aus)."""
+        with self.lock:
+            try:
+                self._close()
+                self.sock = socket.create_connection(("127.0.0.1", 6742), timeout=1.5)
+                self._send(0, 50, b"Auto-Klicker\0")  # Name des Programms in OpenRGB
+                self._send(0, 0)
+                count = struct.unpack("<I", self._recv()[:4])[0]
+                found = []
+                for i in range(min(count, 64)):
+                    self._send(i, 1)
+                    found.append(parse_controller(self._recv()))
+                self.devices = found
+                return found
+            except (OSError, ValueError, struct.error):
+                self._close()
+                self.devices = []
+                return None
+
+    def set_color(self, index, rgb):
+        """Ein Gerät (index) oder alle (-1) einfarbig leuchten lassen. rgb = (r, g, b)."""
+        with self.lock:
+            try:
+                for i, dev in enumerate(self.devices):
+                    if index in (-1, i) and dev["leds"]:
+                        n = dev["leds"]
+                        self._send(i, 1100)  # Direkt-Modus, damit eigene Farben angenommen werden
+                        self._send(i, 1050, struct.pack("<IH", 6 + 4 * n, n) + bytes((*rgb, 0)) * n)
+                return True
+            except (OSError, AttributeError):
+                self._close()
+                return False
+
+
+openrgb = OpenRGB()
+
+
+
 # ---------- Tastenüberwachung ----------
 def watch():
     """Läuft immer: ein Fehler in einem Durchlauf darf Ein/Aus-Taste und Not-Aus nie lahmlegen."""
@@ -682,10 +901,30 @@ def cancel_countdown():
 # ---------- Schnittstelle für die Oberfläche (window.pywebview.api.*) ----------
 class Api:
     def init(self):
-        keyboard = [{"label": l, "vk": vk, "x": x, "y": y, "w": w, "h": h} for l, vk, x, y, w, h in KEYS]
-        mouse = [{"label": l, "vk": vk} for l, vk in MOUSE_KEYS]
-        return {"keyboard": keyboard, "mouse": mouse, "version": VERSION, "lock_minutes": LOCK_AFTER // 60,
-                "names": {str(k): v for k, v in NAMES.items()}, "state": snapshot()}
+        def layout(keys):
+            return [{"label": l, "vk": vk, "x": x, "y": y, "w": w, "h": h} for l, vk, x, y, w, h in keys]
+        return {"keyboards": {"de": layout(KEYS_DE), "en": layout(KEYS_EN)}, "version": VERSION,
+                "lock_minutes": LOCK_AFTER // 60, "names": {str(k): v for k, v in NAMES.items()},
+                "names_en": {str(k): v for k, v in NAMES_EN.items()}, "state": snapshot()}
+
+    def set_accent(self, value):
+        global accent
+        if hex_rgb(value):
+            accent = value.lower()
+            save()
+            push()
+
+    def open_openrgb(self):
+        import webbrowser
+        webbrowser.open("https://openrgb.org/")  # feste Adresse, nichts von der Seite übernommen
+
+    def rgb_scan(self):
+        found = openrgb.scan()
+        return {"ok": found is not None, "devices": found or []}
+
+    def rgb_set(self, index, value):
+        rgb = hex_rgb(value)
+        return bool(rgb) and isinstance(index, int) and openrgb.set_color(index, rgb)
 
     def touch(self):
         global last_use
@@ -972,6 +1211,7 @@ def on_start():
     threading.Thread(target=watch, daemon=True).start()
     threading.Thread(target=check_update, daemon=True).start()
     threading.Thread(target=load_whatsnew, daemon=True).start()
+    threading.Thread(target=detect_devices, daemon=True).start()
 
 
 x, y = window_pos if window_pos and on_screen(*window_pos) else (None, None)

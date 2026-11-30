@@ -33,6 +33,9 @@ Voraussetzung: Windows 10 oder 11 (die „Edge WebView2 Runtime“ ist bei Windo
 - Abfolge mit **Wartezeiten** und **Klicks an festen Bildschirm-Positionen**, Schritte verschieben und bearbeiten
 - **Profile teilen:** als `.autoklicker`-Datei exportieren und beim Freund importieren
 - **Mini-Modus:** kleines Fenster im Vordergrund mit Profilwahl und Start/Stopp
+- **Aussehen-Tab:** Akzentfarbe wählen, erkannte Tastatur/Maus (Marke und Modell) anzeigen
+- **RGB-Beleuchtung** echter Tastaturen und Mäuse über [OpenRGB](https://openrgb.org/) (wenn installiert, SDK-Server an)
+- Tastatur-Ansicht passend zur Sprache: Deutsch = QWERTZ, Englisch = US-QWERTY
 - **Ein/Aus-Taste** frei wählbar (Standard: Num 0), Modus **Umschalten** oder **Halten**
 - **Esc = Not-Aus**, stoppt immer sofort
 - **Auto-Sperre:** nach 5 Minuten ohne Benutzung reagiert die Ein/Aus-Taste erst wieder, wenn man die App öffnet
@@ -79,7 +82,8 @@ double-click, confirm. If Windows SmartScreen warns, click **More info → Run a
 The app checks for updates on start and offers a one-click **Update now**. Switch the language at the bottom left.
 
 Features: click-to-pick keys or key sequences, **TinyTask-style recording** of mouse and keyboard, waits and fixed click
-positions in sequences, **share profiles** as `.autoklicker` files, **mini mode**, custom toggle key (default Num 0, toggle or hold), **Esc emergency stop**,
+positions in sequences, **share profiles** as `.autoklicker` files, **mini mode**, accent colors, device detection,
+**RGB lighting via OpenRGB**, US-QWERTY layout in English, custom toggle key (default Num 0, toggle or hold), **Esc emergency stop**,
 auto-lock after 5 min idle, speed / repetitions / hold time, random interval, fixed mouse position, profiles, on-screen overlay.
 
 > ⚠️ Many online games forbid auto clickers. Use at your own risk.
