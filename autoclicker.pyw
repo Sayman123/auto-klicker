@@ -20,7 +20,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -972,6 +972,12 @@ class OpenRGB:
         self.original = {}  # Gerätename -> Beleuchtung vor der ersten Änderung durch die App
         self.direct = set()  # Geräte, die auf dieser Verbindung schon im Direkt-Modus sind
 
+    def timeout(self, seconds):
+        """Wartezeit für Antworten von OpenRGB ändern (beim Beenden kürzer)."""
+        self.wait = seconds
+        if self.sock:
+            self.sock.settimeout(seconds)
+
     def _send(self, dev, pid, data=b""):
         self.sock.sendall(b"ORGB" + struct.pack("<III", dev, pid, len(data)) + data)
 
@@ -1028,7 +1034,7 @@ class OpenRGB:
     def _scan(self, reconnect=True):
         if reconnect or not self.sock:
             self._close()
-            self.sock = socket.create_connection(("127.0.0.1", ORGB_PORT), timeout=1.5)
+            self.sock = socket.create_connection(("127.0.0.1", ORGB_PORT), timeout=getattr(self, "wait", 1.5))
             self._send(0, 50, b"Auto-Klicker\0")  # Name des Programms in OpenRGB
         self._send(0, 0)
         count = struct.unpack("<I", self._recv()[:4])[0]
@@ -1872,28 +1878,50 @@ def style_window():
         dwm(hwnd, attr, ctypes.byref(ctypes.c_int(value)), 4)
 
 
+closing_started = False
+
+
 def on_closing():
-    global window_pos, mini_pos, running, recording
-    running, recording = False, 0
+    """Läuft im Fenster-Thread: hier darf nichts warten (sonst „reagiert nicht“).
+    Darum: Position merken, Fenster sofort verstecken, Aufräumen im Hintergrund, Schließen hier abbrechen."""
+    global closing_started, window_pos, mini_pos, running
+    if closing_started:
+        return None
+    closing_started, running = True, False
     stop_evt.set()
-    try:
-        stop_effect()  # Effekt aus, Beleuchtung so zurücklassen, wie sie vor der App war
-        if own_openrgb and own_openrgb.poll() is None:
-            own_openrgb.terminate()  # nur die eigene Kopie, nie den Dienst
-    except Exception:
-        pass
-    for vk in step_vks(prof()["seq"]):  # nichts darf beim Schließen "gedrückt" hängen bleiben
-        if is_down(vk):
-            send(vk, False)
     try:
         if main.x > -10000:  # nicht minimiert
             if mini:
                 mini_pos = [main.x, main.y]
             else:
                 window_pos = [main.x, main.y]
+        main.hide()
     except Exception:
         pass
-    save()
+    threading.Thread(target=shutdown, daemon=True).start()
+    return False
+
+
+def shutdown():
+    """Aufräumen und beenden – spätestens nach 4 Sekunden, auch wenn OpenRGB nicht antwortet."""
+    global main, recording
+    threading.Timer(4.0, lambda: os._exit(0)).start()  # Notbremse
+    recording, main = 0, None  # push() wartet ab jetzt nicht mehr auf das Fenster
+    for vk in step_vks(prof()["seq"]):  # nichts darf beim Schließen "gedrückt" hängen bleiben
+        if is_down(vk):
+            send(vk, False)
+    try:
+        save()
+    except Exception:
+        pass
+    try:
+        openrgb.timeout(0.6)  # beim Beenden nicht lange auf OpenRGB warten
+        stop_effect()  # Effekt aus, Beleuchtung so zurücklassen, wie sie vor der App war
+        if own_openrgb and own_openrgb.poll() is None:
+            own_openrgb.terminate()  # nur die eigene Kopie, nie den Dienst
+    except Exception:
+        pass
+    os._exit(0)
 
 
 def on_start():
