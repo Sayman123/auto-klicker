@@ -814,7 +814,7 @@ const EN = {
   "Aufnahme startet gleich …": "Recording starts soon …", "Aufnahme läuft · Esc = Fertig": "Recording · Esc = done",
   "Abfolge mit {n} Schritten": "Sequence with {n} steps", "Drückt: {k}": "Pressing: {k}",
   "Klicken zum Ändern": "Click to change", "Klicken: andere Maustaste": "Click: other mouse button",
-  "Aufnahme {d} · {n} Aktionen": "Recording {d} · {n} actions", "Nach vorne": "Move left", "Nach hinten": "Move right",
+  "Aufnahme {d} · {n} Aktionen": "Recording {d} · {n} actions", "Aufnahme {d} · {n} Aktion": "Recording {d} · {n} action", "Nach vorne": "Move left", "Nach hinten": "Move right",
   "Wartezeit ändern": "Change wait time", "In Millisekunden (1000 = 1 Sekunde).": "In milliseconds (1000 = 1 second).",
   "Wartezeit hinzufügen": "Add wait", "Hinzufügen": "Add",
   "Profil exportiert": "Profile exported", "Profil „{n}“ importiert": "Profile “{n}” imported",
@@ -1414,7 +1414,7 @@ function stepLabel(st) {
   if (k === "combo") return st.combo.map(nm).join(" + ");
   if (k === "text") { const s = st.text.length > 18 ? st.text.slice(0, 17) + "…" : st.text; return (LANG === "en" ? `“${s}”` : `„${s}“`).replace(/\n/g, "↵"); }
   if (k === "color") return t("Warten auf Farbe") + ` · ${st.pos[0]}, ${st.pos[1]}`;
-  return t("Aufnahme {d} · {n} Aktionen", { d: fmtMs(st.dur), n: fmt(st.presses ?? 0) })
+  return t(st.presses === 1 ? "Aufnahme {d} · {n} Aktion" : "Aufnahme {d} · {n} Aktionen", { d: fmtMs(st.dur), n: fmt(st.presses ?? 0) })
     + (st.speed !== 1 ? ` · ${String(st.speed).replace(".", LANG === "en" ? "." : ",")}×` : "") + (st.times > 1 ? ` · ${t("{n}-mal", { n: st.times })}` : "");
 }
 function buildStepMenu() {
