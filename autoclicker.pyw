@@ -20,7 +20,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -348,8 +348,15 @@ def is_locked():
     return not running and not countdown and not recording and time.monotonic() - last_use > LOCK_AFTER
 
 
+def ui_profile(p):
+    """Profil für die Oberfläche: Aufnahmen nur als Zusammenfassung (sie zeigt nur Dauer und Anzahl Klicks).
+    Die vollen Daten bleiben hier zum Abspielen – sonst gingen bei jedem Status-Update hunderte KB mit."""
+    return {**p, "seq": [{**s, "rec": [], "presses": sum(1 for e in s["rec"] if e[1] == "d")}
+                         if isinstance(s, dict) and "rec" in s else s for s in p["seq"]]}
+
+
 def snapshot():
-    return {"profiles": list(profiles), "current": current, "p": prof(), "running": running, "done": done, "rounds": rounds,
+    return {"profiles": list(profiles), "current": current, "p": ui_profile(prof()), "running": running, "done": done, "rounds": rounds,
             "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown),
             "lang": lang, "update": update_info, "recording": recording, "mini": mini, "whatsnew": whatsnew,
             "devices": devices, "accent": accent, "rgb": rgb_state, "rgb_cfg": rgb_cfg, "patterns": patterns}
