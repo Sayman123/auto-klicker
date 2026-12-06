@@ -222,7 +222,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .modal .primary.danger { background: linear-gradient(180deg, #f76a6e, #e0474c); color: #fff; box-shadow: none; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); opacity: 0; transition: .25s var(--ease);
   background: var(--panel-3); border: 1px solid var(--line-2); padding: 10px 16px; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.4); z-index: 20; }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.toast { display: flex; align-items: center; gap: 14px; pointer-events: none; }
+.toast .ghost { height: 28px; color: var(--green); }
 body.running .kb, body.running .mouse, body.running .seq-bar button, body.running .seg, body.running .seq-tools { pointer-events: none; opacity: .55; transition: opacity .2s; }
 
 .share-btn, .mini-btn { display: inline-flex; align-items: center; gap: 7px; }
@@ -602,6 +604,11 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
         <div class="dev-row"><svg class="i"><use href="#i-keyboard"/></svg><div><div class="desc">Tastatur</div><div class="label" id="devKb"></div></div></div>
         <div class="dev-row"><svg class="i"><use href="#i-mouse"/></svg><div><div class="desc">Maus</div><div class="label" id="devMouse"></div></div></div>
       </div>
+      <div class="card">
+        <div class="card-title"><svg class="i"><use href="#i-shield"/></svg>Hilfe</div>
+        <div class="desc look-desc">Funktioniert etwas nicht? Bericht kopieren und z. B. per Discord schicken. Enthält keine Profile.</div>
+        <button class="ghost share-btn" id="reportBtn"><svg class="i"><use href="#i-copy"/></svg><span>Fehlerbericht kopieren</span></button>
+      </div>
     </div>
   </section>
   <section id="lightPage">
@@ -826,7 +833,10 @@ const EN = {
   "Profil „{n}“ erstellt": "Profile “{n}” created", "Profil duplizieren": "Duplicate profile", "{n} (Kopie)": "{n} (copy)",
   "Profil dupliziert": "Profile duplicated", "„{n}“ löschen?": "Delete “{n}”?",
   "Das Profil und alle seine Einstellungen werden entfernt.": "The profile and all its settings will be removed.",
-  "Profil gelöscht": "Profile deleted", "Speichern": "Save",
+  "Profil gelöscht": "Profile deleted", "Rückgängig": "Undo", "Wiederhergestellt": "Restored",
+  "Schritt gelöscht": "Step deleted", "Abfolge geleert": "Sequence cleared", "Hilfe": "Help",
+  "Fehlerbericht kopieren": "Copy error report", "Fehlerbericht kopiert – jetzt einfügen und schicken": "Error report copied – paste and send it",
+  "Funktioniert etwas nicht? Bericht kopieren und z. B. per Discord schicken. Enthält keine Profile.": "Something not working? Copy the report and send it, e.g. via Discord. Contains no profiles.", "Speichern": "Save",
   "Not-Aus – kann nicht ausgewählt werden": "Emergency stop – can’t be selected",
   // Tastennamen
   "Leertaste": "Space", "Strg": "Ctrl", "Entf": "Del", "Einfg": "Ins", "Pos1": "Home", "Ende": "End",
@@ -1207,7 +1217,7 @@ window.render = (s) => {
       + (p.seqmode && i < p.seq.length - 1 ? `<button class="mv" data-mv="1" title="${t("Nach hinten")}"><svg class="i"><use href="#i-chevr"/></svg></button>` : "")
       + (p.seqmode ? `<button class="rm" title="${t("Entfernen")}"><svg class="i"><use href="#i-x"/></svg></button>` : "");
     c.querySelector(".lbl").textContent = stepLabel(st);
-    c.querySelector(".rm")?.addEventListener("click", (e) => { e.stopPropagation(); api.remove_step(i); });
+    c.querySelector(".rm")?.addEventListener("click", async (e) => { e.stopPropagation(); if (await api.remove_step(i)) toast(t("Schritt gelöscht"), true); });
     c.querySelectorAll(".mv").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); api.move_step(i, +b.dataset.mv); }));
     if (kind !== "key") c.onclick = () => editStep(i, st);
     chips.appendChild(c);
@@ -1300,9 +1310,20 @@ function showNews(w) {
 
 function segOn(sel, v) { $$(sel + " button").forEach((b) => b.classList.toggle("on", b.dataset.v === (v ? "1" : "0"))); }
 
-function toast(text) {
-  const el = $("#toast"); el.textContent = text; el.classList.add("show");
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200);
+function toast(text, undo = false) {
+  const el = $("#toast"); el.textContent = text;
+  if (undo) {
+    const b = document.createElement("button"); b.className = "ghost"; b.textContent = t("Rückgängig");
+    b.onclick = async () => { el.classList.remove("show"); if (await api.undo()) toast(t("Wiederhergestellt")); };
+    el.append(b);
+  }
+  el.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), undo ? 6000 : 2200);
+}
+
+async function copyText(s) {
+  try { await navigator.clipboard.writeText(s); }
+  catch { const ta = document.createElement("textarea"); ta.value = s; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
 }
 
 function dialog({ title, text = "", input = null, ok = "Speichern", danger = false, fields = null }) {
@@ -1473,7 +1494,8 @@ window.addEventListener("pywebviewready", async () => {
   $$("[data-step]").forEach((b) => b.onclick = () => { const [k, d] = b.dataset.step.split(":"); setVal(k, S.p[k] + +d); });
   $("#rateRange").addEventListener("input", (e) => { e.target.style.setProperty("--p", (e.target.value - 1) / 49 * 100 + "%"); $("#rate").value = e.target.value; });
   $("#rateRange").addEventListener("change", (e) => setVal("rate", +e.target.value));
-  $("#clearSeq").onclick = () => api.clear_seq();
+  $("#clearSeq").onclick = async () => { if (await api.clear_seq()) toast(t("Abfolge geleert"), true); };
+  $("#reportBtn").onclick = async () => { await copyText(await api.report()); toast(t("Fehlerbericht kopiert – jetzt einfügen und schicken")); };
   $("#captureBtn").onclick = () => api.capture_hotkey(!S.capture);
   $("#pickBtn").onclick = () => api.pick_position();
   $$("#fixedSeg button").forEach((b) => b.onclick = () => {
@@ -1542,7 +1564,7 @@ window.addEventListener("pywebviewready", async () => {
   };
   $("#deleteBtn").onclick = async () => {
     if (await dialog({ title: t("„{n}“ löschen?", { n: S.current }), text: t("Das Profil und alle seine Einstellungen werden entfernt."), ok: "Löschen", danger: true }))
-      (await api.profile("delete")) && toast(t("Profil gelöscht"));
+      (await api.profile("delete")) && toast(t("Profil gelöscht"), true);
   };
 });
 </script>

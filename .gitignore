@@ -15,3 +15,9 @@ icon_sheet.png
 
 # Lokale Werkzeug-Einstellungen
 .claude/
+
+# Protokoll und Sicherungen der Einstellungen
+*.log
+*.log.1
+settings.json.*
+settings.broken-*.json

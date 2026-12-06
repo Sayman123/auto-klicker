@@ -1,8 +1,10 @@
 """Auto-Klicker: Oberfläche in HTML (pywebview / Edge WebView2), Technik (Tasten, Ein/Aus-Taste, Not-Aus) in Python."""
 import ctypes
 import json
+import logging
 import math
 import os
+import platform
 import queue
 import random
 import re
@@ -20,7 +22,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.7.2"
+VERSION = "1.7.3"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -41,6 +43,23 @@ FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 UI = os.path.join(sys._MEIPASS if FROZEN else HERE, "ui")
 SETTINGS = os.path.join(HERE, "settings.json")
+LOG = os.path.join(HERE, "autoklicker.log")
+log = logging.getLogger("autoklicker")
+log.setLevel(logging.INFO)
+try:
+    from logging.handlers import RotatingFileHandler
+    _log_file = RotatingFileHandler(LOG, maxBytes=200_000, backupCount=1, encoding="utf-8")
+    _log_file.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [%(threadName)s] %(message)s"))
+    log.addHandler(_log_file)
+    _pw = logging.getLogger("pywebview")  # Fehler aus Oberflächen-Aufrufen landen hier
+    _pw.addHandler(_log_file)
+    _pw.addFilter(lambda r: r.levelno >= logging.WARNING)
+except OSError:
+    pass  # ohne Protokoll weiterlaufen
+sys.excepthook = lambda t, v, tb: log.critical("Absturz", exc_info=(t, v, tb))
+threading.excepthook = lambda a: log.error("Fehler in Thread %s", a.thread and a.thread.name,
+                                           exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+log.info("Start %s, Windows %s", VERSION, platform.version())
 ESC, LMB = 0x1B, 0x01
 
 KEYS = []  # (label, vk, x, y, w, h) in Einheiten
@@ -285,11 +304,30 @@ assert normalize({"start_at": "25:00"})["start_at"] == "" and normalize({"start_
 assert NAMES[0x60] == "Num 0" and NAMES[0x41] == "A" and NAMES[0x04] == "Mittelklick"
 
 
-try:
-    with open(SETTINGS, encoding="utf-8") as f:
-        data = json.load(f)
-except (OSError, ValueError):
-    data = {}
+def load_settings():
+    """settings.json lesen; ist sie kaputt, wird sie beiseitegelegt (nie überschrieben) und die Sicherung genommen."""
+    for path in (SETTINGS, SETTINGS + ".bak"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            if not isinstance(d, dict):
+                raise ValueError("kein Objekt")
+            if path != SETTINGS:
+                log.warning("Einstellungen aus der Sicherung wiederhergestellt")
+            return d
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError) as e:
+            log.error("%s ist beschädigt: %s", os.path.basename(path), e)
+            if path == SETTINGS:
+                try:
+                    os.replace(SETTINGS, os.path.join(HERE, time.strftime("settings.broken-%Y%m%d-%H%M%S.json")))
+                except OSError:
+                    pass
+    return {}
+
+
+data = load_settings()
 had_settings = bool(data)
 if "profiles" not in data:  # Einstellungen aus der allerersten Version übernehmen
     old = {k: v for k, v in data.items() if k in DEFAULTS}
@@ -338,10 +376,34 @@ def prof():
     return profiles[current]
 
 
+undo_state = None  # (Profil, Profile vorher, Profile nachher): ein Schritt Rückgängig nach dem Löschen
+
+
+def undo_begin():
+    return current, json.dumps(profiles)
+
+
+def undo_end(before):
+    global undo_state
+    undo_state = (*before, json.dumps(profiles))
+
+
 def save():
-    with lock, open(SETTINGS, "w", encoding="utf-8") as f:
-        json.dump({"current": current, "profiles": profiles, "window": window_pos, "mini": mini_pos, "lang": lang,
-                   "seen": seen_version, "accent": accent, "rgb": rgb_cfg, "patterns": patterns}, f, indent=1)
+    """Erst in eine Hilfsdatei schreiben, dann austauschen: ein Absturz oder Stromausfall lässt nie eine halbe Datei zurück."""
+    tmp = SETTINGS + ".tmp"
+    try:
+        with lock:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"current": current, "profiles": profiles, "window": window_pos, "mini": mini_pos, "lang": lang,
+                           "seen": seen_version, "accent": accent, "rgb": rgb_cfg, "patterns": patterns}, f, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            if os.path.exists(SETTINGS):
+                os.replace(SETTINGS, SETTINGS + ".bak")  # letzter guter Stand als Sicherung
+            os.replace(tmp, SETTINGS)
+    except OSError:
+        log.exception("Speichern fehlgeschlagen")
+        raise
 
 
 def is_locked():
@@ -393,7 +455,8 @@ def check_update():
                            "size": asset["size"], "state": "available", "progress": 0}
         push()
         return "update"
-    except Exception:
+    except Exception as e:
+        log.warning("Update-Prüfung fehlgeschlagen: %r", e)
         return "error"
 
 
@@ -429,6 +492,7 @@ def download_and_install():
         if got != update_info["size"]:
             raise OSError("Download unvollständig")
     except Exception:
+        log.exception("Update-Download fehlgeschlagen")
         update_info["state"] = "error"
         push()
         return
@@ -878,8 +942,8 @@ def detect_devices():
         entries = json.loads(out) if out else []
         devices = pick_devices(entries if isinstance(entries, list) else [entries])
         push()
-    except Exception:
-        pass  # dann eben ohne Markennamen
+    except Exception as e:
+        log.warning("Geräte-Erkennung fehlgeschlagen: %r", e)  # dann eben ohne Markennamen
 
 
 # ---------- LED -> Taste (für Muster, Reaktiv-Effekte und Klicker-Modus) ----------
@@ -1429,12 +1493,15 @@ def release_control():
 # ---------- Tastenüberwachung ----------
 def watch():
     """Läuft immer: ein Fehler in einem Durchlauf darf Ein/Aus-Taste und Not-Aus nie lahmlegen."""
+    last_err = None
     while True:
         time.sleep(0.01)
         try:
             watch_step()
-        except Exception:
-            pass
+        except Exception as e:
+            if repr(e) != last_err:  # gleicher Fehler alle 10 ms: nur einmal ins Protokoll
+                last_err = repr(e)
+                log.exception("Fehler in der Überwachung")
 
 
 def watch_step():
@@ -1709,15 +1776,51 @@ class Api:
     def remove_step(self, index):
         p = prof()
         if not running and not recording and 0 <= index < len(p["seq"]) and (p["seqmode"] or len(p["seq"]) > 1):
+            before = undo_begin()
             p["seq"].pop(index)
+            undo_end(before)
             save()
             push()
+            return True
+        return False
 
     def clear_seq(self):
-        if not running and not recording and prof()["seqmode"]:
+        if not running and not recording and prof()["seqmode"] and prof()["seq"]:
+            before = undo_begin()
             prof()["seq"] = []
+            undo_end(before)
             save()
             push()
+            return True
+        return False
+
+    def undo(self):
+        """Letztes Löschen zurücknehmen – nur, wenn sich seitdem nichts an den Profilen geändert hat."""
+        global current, undo_state
+        with lock:
+            if running or recording or not undo_state or json.dumps(profiles) != undo_state[2]:
+                return False
+            cur, before, _ = undo_state
+            profiles.clear()
+            profiles.update(json.loads(before))
+            current, undo_state = cur, None
+        save()
+        push()
+        return True
+
+    def report(self):
+        """Fehlerbericht zum Weiterschicken: Version, System, Protokoll – ohne Profile, ohne Benutzerordner."""
+        lines = []
+        for path in (LOG + ".1", LOG):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    lines += f.read().splitlines()
+            except OSError:
+                pass
+        text = "\n".join([f"Auto-Klicker {VERSION}", f"Windows {platform.version()} {platform.machine()}",
+                          f"Sprache {lang}, {len(profiles)} Profile, OpenRGB {rgb_state.get('state')}", "",
+                          *(lines[-200:] or ["(Protokoll leer)"])])
+        return text.replace(os.path.expanduser("~"), "%USERPROFILE%")
 
     def toggle_run(self):
         self.touch()
@@ -1789,8 +1892,10 @@ class Api:
                 profiles[name] = profiles.pop(current)
                 current = name
             elif action == "delete" and len(profiles) > 1:
+                before = undo_begin()
                 profiles.pop(current)
                 current = next(iter(profiles))
+                undo_end(before)
             else:
                 return False
         save()
@@ -1920,14 +2025,15 @@ def shutdown():
     try:
         save()
     except Exception:
-        pass
+        pass  # steht schon im Protokoll
     try:
         openrgb.timeout(0.6)  # beim Beenden nicht lange auf OpenRGB warten
         stop_effect()  # Effekt aus, Beleuchtung so zurücklassen, wie sie vor der App war
         if own_openrgb and own_openrgb.poll() is None:
             own_openrgb.terminate()  # nur die eigene Kopie, nie den Dienst
     except Exception:
-        pass
+        log.exception("Beim Beenden")
+    log.info("Beendet")
     os._exit(0)
 
 
