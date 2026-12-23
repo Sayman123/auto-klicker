@@ -334,7 +334,12 @@ body.page-look #lookPage, body.page-light #lightPage, body.page-ctrl #ctrlPage {
 .chip.click .n { background: var(--amber); color: #1f1300; }
 .chip.color { background: rgba(34,211,238,.1); color: #67e8f9; border-color: rgba(34,211,238,.3); }
 .chip.color .n { background: #22d3ee; color: #032a30; }
-.chip.recd { cursor: pointer; }
+.chip.recd, .chip.loop { cursor: pointer; }
+.chip.loop { background: transparent; color: var(--text); border: 1px dashed var(--line-2); }
+#winBtn { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.chip.loop .n { background: var(--text-2); color: var(--bg); }
+.stat-grid { display: grid; grid-template-columns: 1fr auto auto; gap: 10px 28px; margin-top: 14px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.stat-grid .h { color: var(--text-3); font-size: 12px; } .stat-grid .v { text-align: right; } .stat-grid b { font-weight: 600; color: var(--text); }
 /* Abfolge-Werkzeuge + Schritt-Chips */
 .seq-tools { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .tool { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 8px; color: var(--text-2);
@@ -574,7 +579,7 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
       </div>
     </div>
     <div class="card">
-      <div class="card-title"><svg class="i"><use href="#i-clock"/></svg>Zeitplan</div>
+      <div class="card-title"><svg class="i"><use href="#i-clock"/></svg>Zeitplan &amp; Fenster</div>
       <div class="row">
         <div><div class="label">Automatisch stoppen nach</div><div class="desc">0 = aus</div></div>
         <div class="stepper"><button data-step="stop_after:-5">−</button><input id="stop_after" type="number" min="0" max="1440"><span class="unit">min</span><button data-step="stop_after:5">+</button></div>
@@ -582,6 +587,10 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
       <div class="row">
         <div><div class="label">Automatisch starten um</div><div class="desc">Täglich, solange die App offen ist</div></div>
         <div class="hotkey-box"><input type="time" id="start_at" class="time-in"><button class="ghost" id="startClear">Aus</button></div>
+      </div>
+      <div class="row">
+        <div><div class="label">Nur in diesem Programm</div><div class="desc" id="winDesc"></div></div>
+        <div class="hotkey-box"><button class="ghost" id="winClear">Überall</button><button class="ghost" id="winBtn"></button></div>
       </div>
     </div>
   </section>
@@ -603,6 +612,13 @@ body.mini #miniView { display: flex; flex-direction: column; gap: 12px; padding:
         <div class="desc look-desc">Von Windows erkannt.</div>
         <div class="dev-row"><svg class="i"><use href="#i-keyboard"/></svg><div><div class="desc">Tastatur</div><div class="label" id="devKb"></div></div></div>
         <div class="dev-row"><svg class="i"><use href="#i-mouse"/></svg><div><div class="desc">Maus</div><div class="label" id="devMouse"></div></div></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><svg class="i"><use href="#i-gauge"/></svg>Statistik</div>
+        <div class="stat-grid"><span></span><span class="h v">Heute</span><span class="h v">Insgesamt</span>
+          <span>Gesendete Drücke</span><b class="v" id="stPressesT"></b><b class="v" id="stPressesA"></b>
+          <span>Laufzeit</span><b class="v" id="stSecsT"></b><b class="v" id="stSecsA"></b>
+          <span>Starts</span><b class="v" id="stRunsT"></b><b class="v" id="stRunsA"></b></div>
       </div>
       <div class="card">
         <div class="card-title"><svg class="i"><use href="#i-shield"/></svg>Hilfe</div>
@@ -833,6 +849,16 @@ const EN = {
   "Profil „{n}“ erstellt": "Profile “{n}” created", "Profil duplizieren": "Duplicate profile", "{n} (Kopie)": "{n} (copy)",
   "Profil dupliziert": "Profile duplicated", "„{n}“ löschen?": "Delete “{n}”?",
   "Das Profil und alle seine Einstellungen werden entfernt.": "The profile and all its settings will be removed.",
+  "Davor ist nichts zum Wiederholen": "Nothing before this to repeat", "Schritt {a} · {n}×": "Step {a} · {n}×", "Schritte {a}–{b} · {n}×": "Steps {a}–{b} · {n}×",
+  "Wiederholen ab": "Repeat from", "Wie oft insgesamt": "How many times in total", "Schritte wiederholen": "Repeat steps",
+  "Einen Teil mehrmals ausführen, dann weiter": "Run a part several times, then continue",
+  "Füge zuerst die Schritte hinzu, die wiederholt werden sollen": "First add the steps you want to repeat",
+  "Zeitplan & Fenster": "Schedule & window", "Nur in diesem Programm": "Only in this program", "Überall": "Everywhere", "Auswählen": "Choose",
+  "Pausiert, sobald ein anderes Fenster vorne ist": "Pauses when another window is in front", "Aus – klickt überall": "Off – clicks everywhere",
+  "nur in {w}": "only in {w}", "Pausiert – wartet auf {w}": "Paused – waiting for {w}", "Gerade nicht offen": "Not open right now",
+  "Nur in diesem Programm klicken": "Click only in this program", "Das Programm muss offen sein, um in der Liste zu stehen.": "The program must be open to appear in the list.",
+  "Programm": "Program", "Überall (kein bestimmtes Fenster)": "Everywhere (no specific window)",
+  "Statistik": "Statistics", "Heute": "Today", "Insgesamt": "Total", "Gesendete Drücke": "Presses sent", "Laufzeit": "Running time", "Starts": "Starts",
   "Profil gelöscht": "Profile deleted", "Rückgängig": "Undo", "Wiederhergestellt": "Restored",
   "Schritt gelöscht": "Step deleted", "Abfolge geleert": "Sequence cleared", "Hilfe": "Help",
   "Fehlerbericht kopieren": "Copy error report", "Fehlerbericht kopiert – jetzt einfügen und schicken": "Error report copied – paste and send it",
@@ -1157,7 +1183,8 @@ window.render = (s) => {
   // Status + Start (großes Fenster und Mini-Modus)
   const hk = nm(p.hotkey);
   let cls = "", txt = t("Bereit");
-  if (s.running) {
+  if (s.running && s.paused) { cls = "amber"; txt = t("Pausiert – wartet auf {w}", { w: p.window }); }
+  else if (s.running) {
     cls = "green";
     txt = p.seqmode ? `${t("Läuft")} · ${t("Durchlauf {n}", { n: fmt(s.rounds + 1) })}` + (p.count ? ` / ${fmt(p.count)}` : "")
       : `${t("Läuft")} · ${fmt(s.done)}` + (p.count ? ` / ${fmt(p.count)}` : "");
@@ -1202,7 +1229,7 @@ window.render = (s) => {
   // Schritte der Abfolge
   const chips = $("#chips"); chips.innerHTML = "";
   if (!p.seq.length) chips.innerHTML = `<span class="empty">${t("Klicke Tasten an, um eine Abfolge zu bauen")}</span>`;
-  const ICONS = { wait: "#i-clock", click: "#i-dbl", wheel: "#i-scroll", combo: "#i-keyboard", text: "#i-type" };
+  const ICONS = { wait: "#i-clock", click: "#i-dbl", wheel: "#i-scroll", combo: "#i-keyboard", text: "#i-type", loop: "#i-refresh" };
   p.seq.forEach((st, i) => {
     if (i && p.seqmode) chips.insertAdjacentHTML("beforeend", '<span class="arrow">›</span>');
     const c = document.createElement("span"), kind = stepKind(st);
@@ -1216,7 +1243,7 @@ window.render = (s) => {
       + (p.seqmode && i > 0 ? `<button class="mv" data-mv="-1" title="${t("Nach vorne")}"><svg class="i"><use href="#i-chevl"/></svg></button>` : "")
       + (p.seqmode && i < p.seq.length - 1 ? `<button class="mv" data-mv="1" title="${t("Nach hinten")}"><svg class="i"><use href="#i-chevr"/></svg></button>` : "")
       + (p.seqmode ? `<button class="rm" title="${t("Entfernen")}"><svg class="i"><use href="#i-x"/></svg></button>` : "");
-    c.querySelector(".lbl").textContent = stepLabel(st);
+    c.querySelector(".lbl").textContent = stepLabel(st, i);
     c.querySelector(".rm")?.addEventListener("click", async (e) => { e.stopPropagation(); if (await api.remove_step(i)) toast(t("Schritt gelöscht"), true); });
     c.querySelectorAll(".mv").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); api.move_step(i, +b.dataset.mv); }));
     if (kind !== "key") c.onclick = () => editStep(i, st);
@@ -1239,11 +1266,16 @@ window.render = (s) => {
   for (const k of ["rate", "count", "hold", "jitter", "pxjitter", "stop_after"]) if (document.activeElement !== $("#" + k)) $("#" + k).value = p[k];
   if (document.activeElement !== $("#start_at")) $("#start_at").value = p.start_at;
   $("#startClear").style.visibility = p.start_at ? "visible" : "hidden";
+  $("#winDesc").textContent = p.window ? t("Pausiert, sobald ein anderes Fenster vorne ist") : t("Aus – klickt überall");
+  $("#winBtn").textContent = p.window || t("Auswählen"); $("#winBtn").classList.toggle("accent", !!p.window); $("#winBtn").title = p.window;
+  $("#winClear").style.display = p.window ? "" : "none";
+  renderStats(s.stats);
   $("#ctrlEyebrow").textContent = t("Profil „{n}“", { n: s.current });
   const parts = [p.seqmode ? t("Abfolge mit {n} Schritten", { n: p.seq.length }) : t("Drückt: {k}", { k: nm(stepVk(p.seq[0])) }),
     t("{n} pro Sekunde", { n: fmt(p.rate) }), t("Ein/Aus: {k}", { k: hk })];
   if (p.stop_after) parts.push(t("stoppt nach {n} Min.", { n: p.stop_after }));
   if (p.start_at) parts.push(t("startet um {z}", { z: p.start_at }));
+  if (p.window) parts.push(t("nur in {w}", { w: p.window }));
   $("#summaryText").textContent = parts.join("  ·  ");
   const rr = $("#rateRange"); rr.value = Math.min(p.rate, 50); rr.style.setProperty("--p", (Math.min(p.rate, 50) - 1) / 49 * 100 + "%");
   $$(".switch[data-key]").forEach((el) => el.classList.toggle("on", !!p[el.dataset.key]));
@@ -1280,6 +1312,12 @@ window.render = (s) => {
   }
 };
 
+const fmtDur = (s) => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${fmt(Math.floor(s / 3600))} h ${Math.floor(s % 3600 / 60)} min`;
+function renderStats(st) {
+  for (const [part, x] of [["today", "T"], ["total", "A"]]) {
+    $("#stPresses" + x).textContent = fmt(st[part].presses); $("#stSecs" + x).textContent = fmtDur(st[part].secs); $("#stRuns" + x).textContent = fmt(st[part].runs);
+  }
+}
 const stepVk = (st) => typeof st === "number" ? st : st && "vk" in st ? st.vk : null;
 const fmtMs = (ms) => ms >= 1000 ? `${(ms / 1000).toLocaleString(LANG === "en" ? "en-US" : "de-DE", { maximumFractionDigits: 1 })} s` : `${ms} ms`;
 
@@ -1406,11 +1444,14 @@ const STEP_FORMS = {
     { key: "timeout", label: "Höchstens warten (Sekunden, 0 = beliebig lange)", type: "number", min: 0, max: 3600, value: s?.timeout ?? 0 }],
   rec: (s) => [{ key: "speed", label: "Abspiel-Tempo", type: "select", options: SPEEDS, value: s?.speed ?? 1 },
     { key: "times", label: "Wie oft hintereinander abspielen", type: "number", min: 1, max: 100, value: s?.times ?? 1 }],
+  loop: (s, i) => [{ key: "from", label: "Wiederholen ab", type: "select", value: s ? Math.max(0, i - s.loop) : 0,
+      options: S.p.seq.slice(0, i).map((x, j) => [j, `${j + 1} · ${stepLabel(x, j)}`]) },
+    { key: "times", label: "Wie oft insgesamt", type: "number", min: 2, max: 10000, value: s?.times ?? 10 }],
 };
 const fromForm = {  // Formularwerte -> Schritt
   wait: (v) => ({ wait: v.wait }), click: (v) => ({ vk: v.vk, n: v.n }), wheel: (v) => ({ wheel: v.dir * Math.max(1, v.steps) }),
   combo: (v) => ({ combo: v.combo }), text: (v) => ({ text: v.text }), color: (v) => ({ tol: v.tol, timeout: v.timeout }),
-  rec: (v) => ({ speed: v.speed, times: v.times }),
+  rec: (v) => ({ speed: v.speed, times: v.times }), loop: (v, i) => ({ loop: i - v.from, times: Math.min(10000, Math.max(2, v.times)) }),
 };
 const STEP_MENU = [
   ["wait", "#i-clock", "Warten", "Pause zwischen zwei Schritten"],
@@ -1420,14 +1461,19 @@ const STEP_MENU = [
   ["combo", "#i-keyboard", "Tastenkombination", "z. B. Strg + C oder Shift + 1"],
   ["text", "#i-type", "Text tippen", "Ganzen Text schreiben, z. B. „gg“"],
   ["color", "#i-drop", "Warten auf Farbe", "Weiter, sobald an einer Stelle eine Farbe erscheint"],
+  ["loop", "#i-refresh", "Schritte wiederholen", "Einen Teil mehrmals ausführen, dann weiter"],
 ];
 function stepKind(st) {
   if (typeof st === "number") return "key";
-  for (const k of ["wait", "color", "wheel", "combo", "text", "rec"]) if (k in st) return k;
+  for (const k of ["wait", "color", "wheel", "combo", "text", "rec", "loop"]) if (k in st) return k;
   return "click";
 }
-function stepLabel(st) {
+function stepLabel(st, i) {
   const k = stepKind(st);
+  if (k === "loop") {
+    const a = Math.max(1, i + 1 - st.loop);
+    return !i ? t("Davor ist nichts zum Wiederholen") : t(a === i ? "Schritt {a} · {n}×" : "Schritte {a}–{b} · {n}×", { a, b: i, n: fmt(st.times) });
+  }
   if (k === "key") return nm(st);
   if (k === "wait") return fmtMs(st.wait);
   if (k === "click") return (st.n > 1 ? `${st.n}× ` : "") + nm(st.vk) + (st.pos ? ` · ${st.pos[0]}, ${st.pos[1]}` : "");
@@ -1446,15 +1492,17 @@ async function addStep(kind) {
   $("#stepMenu").classList.remove("open");
   if (kind === "pos") return api.pick_position("seq");
   if (kind === "color") return api.pick_position("color");
-  const v = await dialog({ title: t(STEP_MENU.find((m) => m[0] === kind)[2]), fields: STEP_FORMS[kind](), ok: "Hinzufügen" });
+  const n = S.p.seq.length;
+  if (kind === "loop" && !S.p.seq.some((x) => stepKind(x) !== "loop")) return toast(t("Füge zuerst die Schritte hinzu, die wiederholt werden sollen"));
+  const v = await dialog({ title: t(STEP_MENU.find((m) => m[0] === kind)[2]), fields: STEP_FORMS[kind](undefined, n), ok: "Hinzufügen" });
   if (!v) return;
-  if (!(await api.add_step(fromForm[kind](v)))) toast(t(kind === "combo" ? "Mindestens 2 Tasten, ohne Ein/Aus-Taste und Esc" : "Dieser Schritt ist so nicht möglich"));
+  if (!(await api.add_step(fromForm[kind](v, n)))) toast(t(kind === "combo" ? "Mindestens 2 Tasten, ohne Ein/Aus-Taste und Esc" : "Dieser Schritt ist so nicht möglich"));
 }
 async function editStep(i, st) {
   const kind = stepKind(st);
-  if (kind === "key") return;
-  const v = await dialog({ title: t("Schritt bearbeiten"), fields: STEP_FORMS[kind](st) });
-  if (v) api.edit_step(i, fromForm[kind](v));
+  if (kind === "key" || (kind === "loop" && !i)) return;
+  const v = await dialog({ title: t("Schritt bearbeiten"), fields: STEP_FORMS[kind](st, i) });
+  if (v) api.edit_step(i, fromForm[kind](v, i));
 }
 
 async function rename() {
@@ -1496,6 +1544,15 @@ window.addEventListener("pywebviewready", async () => {
   $("#rateRange").addEventListener("change", (e) => setVal("rate", +e.target.value));
   $("#clearSeq").onclick = async () => { if (await api.clear_seq()) toast(t("Abfolge geleert"), true); };
   $("#reportBtn").onclick = async () => { await copyText(await api.report()); toast(t("Fehlerbericht kopiert – jetzt einfügen und schicken")); };
+  $("#winClear").onclick = () => setVal("window", "");
+  $("#winBtn").onclick = async () => {
+    const cur = S.p.window, list = await api.windows();
+    if (cur && !list.some((w) => w.exe.toLowerCase() === cur.toLowerCase())) list.unshift({ exe: cur, title: t("Gerade nicht offen") });
+    const sel = list.find((w) => w.exe.toLowerCase() === cur.toLowerCase());
+    const v = await dialog({ title: t("Nur in diesem Programm klicken"), text: t("Das Programm muss offen sein, um in der Liste zu stehen."), fields: [
+      { key: "exe", label: "Programm", type: "select", value: sel ? sel.exe : "*", options: [["*", "Überall (kein bestimmtes Fenster)"], ...list.map((w) => [w.exe, `${w.title} (${w.exe})`])] }] });
+    if (v) setVal("window", v.exe === "*" ? "" : v.exe);
+  };
   $("#captureBtn").onclick = () => api.capture_hotkey(!S.capture);
   $("#pickBtn").onclick = () => api.pick_position();
   $$("#fixedSeg button").forEach((b) => b.onclick = () => {

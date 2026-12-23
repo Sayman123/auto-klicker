@@ -40,6 +40,7 @@ Die App hat vier Bereiche in der Seitenleiste:
   Text tippen · **Warten auf Farbe** (weiter, sobald an einer Stelle eine bestimmte Farbe erscheint)
 - **Aufnehmen wie TinyTask:** Maus, Klicks und Tasten mit Timing aufnehmen, Esc beendet. Abspielen mit
   **Tempo 0,25× bis 10×** und **Wiederholungen**
+- **Schritte wiederholen:** einen Teil der Abfolge mehrmals ausführen, dann weiter (z. B. Schritte 2–4 · 10×)
 - Schritte anklicken zum Bearbeiten, mit ‹ › verschieben
 - **Profile** anlegen, umbenennen, duplizieren und als `.autoklicker`-Datei **mit Freunden teilen**
 - **Mini-Modus:** kleines Fenster im Vordergrund mit Profilwahl und Start/Stopp
@@ -52,6 +53,7 @@ Die App hat vier Bereiche in der Seitenleiste:
 - **Ein/Aus-Taste** frei wählbar (Standard: Num 0), Modus **Umschalten** oder **Halten**
 - **Zufälliger Abstand** und **Pixel-Versatz** – wirkt menschlicher
 - **Zeitplan:** automatisch stoppen nach X Minuten oder täglich zu einer Uhrzeit starten
+- **Nur in diesem Programm** (optional): pausiert, sobald ein anderes Fenster vorne ist. Standard: klickt überall
 - Ton und Einblendung oben am Bildschirm beim Ein- und Ausschalten
 
 ### 💡 Beleuchtung – echte RGB-Lichter
@@ -67,11 +69,12 @@ Die App hat vier Bereiche in der Seitenleiste:
 
 ### 🎨 Aussehen
 - Akzentfarbe wählen, erkannte Tastatur und Maus (Marke und Modell), Deutsch / English
+- **Statistik:** gesendete Drücke, Laufzeit und Starts, heute und insgesamt (bleibt auf deinem PC)
 
 ### 🛡️ Sicherheit
 - **Esc = Not-Aus**, stoppt immer sofort – auch Aufnahmen und das Warten auf eine Farbe
 - **Auto-Sperre:** nach 5 Minuten ohne Benutzung reagiert die Ein/Aus-Taste erst wieder, wenn du die App öffnest
-- Importierte Profile werden streng geprüft
+- Importierte Profile werden streng geprüft, Updates vor dem Installieren per Prüfsumme (SHA-256)
 
 > ⚠️ Viele Online-Spiele verbieten Auto-Klicker in ihren Regeln. Benutzung auf eigene Verantwortung.
 
@@ -114,10 +117,11 @@ The app checks for updates and installs them with one click. Switch the language
 
 - **Clicker:** pick keys on an on-screen keyboard and mouse (US-QWERTY in English), build sequences with waits,
   fixed-spot clicks, double/triple clicks, mouse wheel, key combos, typed text and **wait for color**;
-  **record** mouse and keyboard and replay at 0.25×–10× with repeats; profiles you can share as files; mini mode
-- **Controls:** speed, runs, hold time, toggle key (toggle or hold), random interval, pixel offset, **schedule**
+  **repeat steps** inside a sequence; **record** mouse and keyboard and replay at 0.25×–10× with repeats; profiles you can share as files; mini mode
+- **Controls:** speed, runs, hold time, toggle key (toggle or hold), random interval, pixel offset, **schedule**,
+  optionally **only in one program** (pauses when another window is in front)
 - **Lighting:** control real RGB devices via OpenRGB (one-click setup), effects with live preview,
   **paint per-key patterns**, react to typing, clicker mode
-- **Safety:** **Esc always stops**, auto-lock after 5 min idle
+- **Safety:** **Esc always stops**, auto-lock after 5 min idle, updates verified by checksum
 
 > ⚠️ Many online games forbid auto clickers. Use at your own risk.

@@ -1,5 +1,6 @@
 """Auto-Klicker: Oberfläche in HTML (pywebview / Edge WebView2), Technik (Tasten, Ein/Aus-Taste, Not-Aus) in Python."""
 import ctypes
+import hashlib
 import json
 import logging
 import math
@@ -22,7 +23,7 @@ from ctypes import wintypes
 
 import webview
 
-VERSION = "1.7.3"
+VERSION = "1.8.0"
 REPO = "Sayman123/auto-klicker"  # GitHub: hier liegen die Releases mit der Setup-Datei
 TITLES = {"de": "Auto-Klicker", "en": "Auto Clicker"}
 TITLE = TITLES["de"]
@@ -43,6 +44,7 @@ FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 UI = os.path.join(sys._MEIPASS if FROZEN else HERE, "ui")
 SETTINGS = os.path.join(HERE, "settings.json")
+STATS = os.path.join(HERE, "stats.json")
 LOG = os.path.join(HERE, "autoklicker.log")
 log = logging.getLogger("autoklicker")
 log.setLevel(logging.INFO)
@@ -135,7 +137,12 @@ MOUSE = {0x01: (0x02, 0x04, 0), 0x02: (0x08, 0x10, 0), 0x04: (0x20, 0x40, 0), 0x
 EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x6F, 0xA3, 0xA5, 0x5B, 0x5D}
 
 
+presses = 0  # gesendete Drücke seit der letzten Buchung (Statistik)
+
+
 def send(vk, down):
+    global presses
+    presses += bool(down)
     if vk in MOUSE:
         flag_down, flag_up, data = MOUSE[vk]
         user32.mouse_event(flag_down if down else flag_up, 0, 0, data, 0)
@@ -172,7 +179,7 @@ assert hex_rgb("#3ddc97") == (61, 220, 151) and hex_rgb("rot") is None
 # ---------- Einstellungen & Profile ----------
 DEFAULTS = {"seq": [0x01], "hotkey": 0x60, "pos": None, "rate": 10, "count": 0, "random": False, "jitter": 20,
             "hold": 25, "seqmode": False, "holdmode": False, "sound": True, "overlay": True, "fixed": False,
-            "pxjitter": 0, "stop_after": 0, "start_at": ""}
+            "pxjitter": 0, "stop_after": 0, "start_at": "", "window": ""}
 NUMS = {"rate": (1, 1000), "count": (0, 1000000), "jitter": (1, 90), "hold": (1, 5000), "pxjitter": (0, 30),
         "stop_after": (0, 1440)}
 BOOLS = ("random", "seqmode", "holdmode", "sound", "overlay", "fixed")
@@ -192,7 +199,8 @@ def normalize_step(s):
     """Ein Schritt der Abfolge – geprüft, weil Profile auch aus fremden Dateien kommen (Import).
     int = Taste/Maustaste · {"wait": ms} · {"vk": Maustaste, "n": 1-3, "pos": [x, y]?} · {"wheel": ±Rasten}
     · {"combo": [Tasten]} · {"text": "…"} · {"color": "#rrggbb", "pos": [x, y], "tol": %, "timeout": s}
-    · {"rec": [...], "dur": ms, "speed": ×, "times": n}"""
+    · {"rec": [...], "dur": ms, "speed": ×, "times": n}
+    · {"loop": k, "times": n}: die k Schritte davor insgesamt n-mal ausführen"""
     if as_int(s, 0, 255) is not None:
         return s if s in NAMES and s != ESC else None
     if not isinstance(s, dict):
@@ -200,6 +208,9 @@ def normalize_step(s):
     if "wait" in s:
         ms = as_int(s["wait"], 1, 3600000)
         return {"wait": ms} if ms else None
+    if "loop" in s:
+        k, n = as_int(s["loop"], 1, MAX_STEPS), as_int(s.get("times"), 2, 10000)
+        return {"loop": k, "times": n} if k and n else None
     if "color" in s:  # warten, bis an der Stelle diese Farbe erscheint
         if not (hex_rgb(s["color"]) and valid_pos(s.get("pos"))):
             return None
@@ -257,6 +268,41 @@ def step_vks(seq):
     return vks
 
 
+def is_loop(s):
+    return isinstance(s, dict) and "loop" in s
+
+
+def has_work(seq):
+    """Nur Schleifen-Schritte ohne etwas zum Wiederholen würden endlos leer drehen."""
+    return any(not is_loop(s) for s in seq)
+
+
+def next_step(seq, i, left):
+    """Position nach Schritt i. left merkt sich je Schleife die übrigen Wiederholungen (auch verschachtelt)."""
+    if is_loop(seq[i]):
+        start = max(0, i - seq[i]["loop"])
+        if has_work(seq[start:i]):
+            rest = left.pop(i, seq[i]["times"] - 1)
+            if rest > 0:
+                left[i] = rest - 1
+                return start
+    return i + 1
+
+
+def _run_order(seq):
+    i, left, out = 0, {}, []
+    while i < len(seq):
+        if not is_loop(seq[i]):
+            out.append(seq[i])
+        i = next_step(seq, i, left)
+    return out
+
+
+assert _run_order([1, 2, {"loop": 1, "times": 3}, 4]) == [1, 2, 2, 2, 4]
+assert _run_order([1, 2, {"loop": 1, "times": 2}, {"loop": 3, "times": 2}]) == [1, 2, 2, 1, 2, 2]  # verschachtelt
+assert _run_order([{"loop": 5, "times": 9}, 1, {"loop": 9, "times": 2}]) == [1, 1]  # zu weit zurück: ab Anfang
+
+
 def pressable(s):
     """Schritte, die bei „Einzelne Taste“ erlaubt sind."""
     return isinstance(s, int) or "vk" in s
@@ -280,6 +326,8 @@ def normalize(p):
         p["hotkey"] = next(v for v in (0x60, 0x61, 0x75, 0x76, 0x77) if v not in used)
     p["pos"] = list(p["pos"]) if valid_pos(p["pos"]) else None
     p["start_at"] = p["start_at"] if isinstance(p["start_at"], str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", p["start_at"]) else ""
+    # Programm, in dem geklickt werden darf (nur der Dateiname, "" = überall)
+    p["window"] = p["window"] if isinstance(p["window"], str) and re.fullmatch(r'[^\\/:*?"<>|\x00-\x1f]{1,100}', p["window"]) else ""
     return {k: p[k] for k in DEFAULTS}
 
 
@@ -301,6 +349,8 @@ assert normalize_step({"text": "gg\x00\x1b wp"}) == {"text": "gg wp"} and normal
 assert normalize_step({"color": "#ABCDEF", "pos": [1, 2]}) == {"color": "#abcdef", "pos": [1, 2], "tol": 10, "timeout": 0}
 assert normalize({"seqmode": True, "seq": [{"combo": [0xA2, 0x60]}]})["hotkey"] == 0x61  # Num 0 in Kombi -> andere Ein/Aus-Taste
 assert normalize({"start_at": "25:00"})["start_at"] == "" and normalize({"start_at": "18:05"})["start_at"] == "18:05"
+assert normalize({"window": "Spiel.exe"})["window"] == "Spiel.exe" and normalize({"window": "C:\\x.exe"})["window"] == ""
+assert normalize_step({"loop": 2, "times": 5}) == {"loop": 2, "times": 5} and normalize_step({"loop": 2, "times": 1}) is None
 assert NAMES[0x60] == "Num 0" and NAMES[0x41] == "A" and NAMES[0x04] == "Mittelklick"
 
 
@@ -345,6 +395,7 @@ rgb_cfg = data.get("rgb")  # wird nach der RGB-Logik geprüft (normalize_rgb)
 patterns = data.get("patterns")  # eigene Tastatur-Muster, ebenfalls später geprüft
 TEXTS = {
     "running": ("Auto-Klicker läuft  ·  Esc = Not-Aus", "Auto Clicker running  ·  Esc = emergency stop"),
+    "paused": ("Pausiert – wartet auf {}  ·  Esc = Not-Aus", "Paused – waiting for {}  ·  Esc = emergency stop"),
     "stopped": ("Gestoppt", "Stopped"), "esc": ("Not-Aus", "Emergency stop"),
     "locked": ("Gesperrt – öffne den Auto-Klicker, um ihn zu entsperren", "Locked – open Auto Clicker to unlock"),
     "countdown": ("Startet in {} …", "Starting in {} …"),
@@ -368,7 +419,7 @@ stop_evt = threading.Event()
 running, done, step, rounds, countdown, run_gen = False, 0, 0, 0, 0, 0
 last_use, capture, capture_base, picking, hotkey_was_down = time.monotonic(), False, set(), 0, True
 shown_locked, pick_target, recording, mini, whatsnew = False, "fixed", 0, False, None
-run_started, last_sched = 0.0, ""
+run_started, last_sched, paused = 0.0, "", False
 main = None
 
 
@@ -388,22 +439,73 @@ def undo_end(before):
     undo_state = (*before, json.dumps(profiles))
 
 
-def save():
+def write_json(path, content):
     """Erst in eine Hilfsdatei schreiben, dann austauschen: ein Absturz oder Stromausfall lässt nie eine halbe Datei zurück."""
-    tmp = SETTINGS + ".tmp"
+    tmp = path + ".tmp"
     try:
-        with lock:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"current": current, "profiles": profiles, "window": window_pos, "mini": mini_pos, "lang": lang,
-                           "seen": seen_version, "accent": accent, "rgb": rgb_cfg, "patterns": patterns}, f, indent=1)
-                f.flush()
-                os.fsync(f.fileno())
-            if os.path.exists(SETTINGS):
-                os.replace(SETTINGS, SETTINGS + ".bak")  # letzter guter Stand als Sicherung
-            os.replace(tmp, SETTINGS)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(content, f, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        if os.path.exists(path):
+            os.replace(path, path + ".bak")  # letzter guter Stand als Sicherung
+        os.replace(tmp, path)
     except OSError:
         log.exception("Speichern fehlgeschlagen")
         raise
+
+
+def save():
+    with lock:
+        write_json(SETTINGS, {"current": current, "profiles": profiles, "window": window_pos, "mini": mini_pos, "lang": lang,
+                              "seen": seen_version, "accent": accent, "rgb": rgb_cfg, "patterns": patterns})
+
+
+# ---------- Statistik (eigene kleine Datei, damit das Stoppen nie auf das Speichern großer Aufnahmen wartet) ----------
+def load_stats():
+    def clean(d):
+        d = d if isinstance(d, dict) else {}
+        return {k: as_int(d.get(k), 0, 10**15) or 0 for k in ("presses", "secs", "runs")}
+    for path in (STATS, STATS + ".bak"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            return {"day": str(d.get("day")), "today": clean(d.get("today")), "total": clean(d.get("total"))}
+        except (OSError, ValueError, AttributeError):
+            continue
+    return {"day": "", "today": clean(None), "total": clean(None)}
+
+
+stats, stats_lock = load_stats(), threading.Lock()
+run_since, new_runs = None, 0  # noch nicht gebucht: Beginn des laufenden Zeitstücks, neue Starts
+
+
+def pending_stats():
+    return {"presses": presses, "secs": round(time.monotonic() - run_since) if run_since else 0, "runs": new_runs}
+
+
+def book_stats():
+    """Offene Drücke und Laufzeit verbuchen und speichern."""
+    global presses, run_since, new_runs
+    with stats_lock:
+        add = pending_stats()
+        presses, new_runs, run_since = 0, 0, time.monotonic() if running else None
+        if not any(add.values()):
+            return
+        if stats["day"] != time.strftime("%Y-%m-%d"):
+            stats.update(day=time.strftime("%Y-%m-%d"), today=dict.fromkeys(add, 0))
+        for part in ("today", "total"):
+            for k, v in add.items():
+                stats[part][k] += v
+        try:
+            write_json(STATS, stats)
+        except OSError:
+            pass  # steht im Protokoll; der Klicker darf daran nicht scheitern
+
+
+def stats_view():
+    add, today = pending_stats(), stats["today"] if stats["day"] == time.strftime("%Y-%m-%d") else {}
+    return {"today": {k: today.get(k, 0) + v for k, v in add.items()}, "total": {k: stats["total"][k] + v for k, v in add.items()}}
 
 
 def is_locked():
@@ -419,7 +521,7 @@ def ui_profile(p):
 
 def snapshot():
     return {"profiles": list(profiles), "current": current, "p": ui_profile(prof()), "running": running, "done": done, "rounds": rounds,
-            "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown),
+            "paused": paused, "stats": stats_view(), "locked": is_locked(), "capture": capture, "picking": bool(picking), "countdown": max(0, countdown),
             "lang": lang, "update": update_info, "recording": recording, "mini": mini, "whatsnew": whatsnew,
             "devices": devices, "accent": accent, "rgb": rgb_state, "rgb_cfg": rgb_cfg, "patterns": patterns}
 
@@ -452,7 +554,7 @@ def check_update():
             return "error"  # nur Dateien aus dem eigenen Repo
         if not update_info or update_info["state"] != "downloading":
             update_info = {"version": rel["tag_name"].lstrip("v"), "url": asset["browser_download_url"],
-                           "size": asset["size"], "state": "available", "progress": 0}
+                           "size": asset["size"], "digest": asset.get("digest"), "state": "available", "progress": 0}
         push()
         return "update"
     except Exception as e:
@@ -480,10 +582,11 @@ def download_and_install():
     update_info.update(state="downloading", progress=0)
     push()
     try:
-        got, last = 0, 0
+        got, last, sha = 0, 0, hashlib.sha256()
         with http(update_info["url"]) as r, open(path, "wb") as f:
             while chunk := r.read(256 * 1024):
                 f.write(chunk)
+                sha.update(chunk)
                 got += len(chunk)
                 update_info["progress"] = min(100, got * 100 // update_info["size"])
                 if time.monotonic() - last > 0.15:
@@ -491,6 +594,10 @@ def download_and_install():
                     push()
         if got != update_info["size"]:
             raise OSError("Download unvollständig")
+        if not update_info["digest"]:
+            log.warning("GitHub liefert keine Prüfsumme, nur die Größe geprüft")
+        elif update_info["digest"].lower() != "sha256:" + sha.hexdigest():
+            raise OSError("Prüfsumme stimmt nicht")
     except Exception:
         log.exception("Update-Download fehlgeschlagen")
         update_info["state"] = "error"
@@ -605,6 +712,8 @@ class INPUT(ctypes.Structure):
 
 def send_unicode(ch_code, up):
     """Ein Zeichen direkt als Unicode tippen – unabhängig vom Tastatur-Layout (ä, ß, @ …)."""
+    global presses
+    presses += not up
     inp = INPUT(type=1)
     inp.ki = KEYBDINPUT(0, ch_code, 0x0004 | (0x0002 if up else 0), 0, 0)
     user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
@@ -612,6 +721,8 @@ def send_unicode(ch_code, up):
 
 def type_text(text, evt):
     for ch in text:
+        if wait_window(evt):
+            return True
         if ch == "\n":
             send(0x0D, True)
             send(0x0D, False)
@@ -662,13 +773,105 @@ def jittered(pos, px):
     return [round(pos[0] + r * math.cos(a)), round(pos[1] + r * math.sin(a))]
 
 
+# ---------- „Nur in diesem Programm“ ----------
+_exe_cache = {}
+
+
+def exe_of(hwnd):
+    """Dateiname des Programms, dem das Fenster gehört ("" wenn unbekannt)."""
+    if not hwnd:
+        return ""
+    core = user32.FindWindowExW(hwnd, None, "Windows.UI.Core.CoreWindow", None)  # Store-Apps stecken in einem Rahmen-Fenster
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(core or hwnd, ctypes.byref(pid))
+    key = (hwnd, pid.value)
+    if key not in _exe_cache:
+        name, buf, size = "", ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        h = kernel32.OpenProcess(0x1000, False, pid.value)
+        if h:
+            if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                name = os.path.basename(buf.value)
+            kernel32.CloseHandle(h)
+        if len(_exe_cache) > 500:
+            _exe_cache.clear()
+        _exe_cache[key] = name
+    return _exe_cache[key]
+
+
+def window_ok(point=None):
+    """Ist das gewählte Programm vorne? Mausklicks treffen das Fenster unter dem Zeiger, darum dort zusätzlich prüfen
+    (point = Funktion, weil sich der Zeiger während der Pause bewegt)."""
+    want = prof()["window"].lower()
+    if not want:
+        return True
+    return exe_of(user32.GetForegroundWindow()).lower() == want and (
+        point is None or exe_of(user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(*point())), 2)).lower() == want)
+
+
+def wait_window(evt, point=None, held=()):
+    """Pausieren, bis das gewählte Programm wieder vorne ist. Gehaltene Tasten solange loslassen. True = gestoppt."""
+    global paused
+    if window_ok(point):
+        return False
+    keys = list(held)
+    for vk in keys:
+        send(vk, False)
+    paused = True
+    overlay.show(tr("paused").format(prof()["window"]), "amber")
+    push()
+    stopped = False
+    while not stopped and not window_ok(point):
+        stopped = evt.wait(0.05)
+    if stopped:
+        return True  # set_running räumt „paused“ auf, vielleicht läuft schon der nächste Lauf
+    paused = False
+    overlay.show(tr("running"), "green")
+    push()
+    for vk in keys:
+        send(vk, True)
+    return False
+
+
+def open_windows():
+    """Sichtbare Fenster anderer Programme, eins pro Programm: [{"exe", "title"}]."""
+    found, me = {}, os.getpid()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd, _):
+        n, cloaked, pid = user32.GetWindowTextLengthW(hwnd), wintypes.DWORD(), wintypes.DWORD()
+        if not n or not user32.IsWindowVisible(hwnd) or user32.GetWindowLongW(hwnd, -20) & 0x80:  # Werkzeugfenster
+            return True
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), 4)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        cls = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, cls, 64)
+        if cloaked.value or pid.value == me or cls.value == "Progman":
+            return True
+        title, exe = ctypes.create_unicode_buffer(n + 1), exe_of(hwnd)
+        user32.GetWindowTextW(hwnd, title, n + 1)
+        if exe and exe.lower() != "applicationframehost.exe":
+            found.setdefault(exe.lower(), {"exe": exe, "title": title.value[:60]})
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return sorted(found.values(), key=lambda w: w["title"].lower())
+
+
 def play(events, evt, held, speed=1):
     """Spielt eine Aufnahme ab (Zeitpunkte in ms, schneller/langsamer mit speed). True, wenn gestoppt wurde."""
     start = time.perf_counter()
     for t, kind, *args in events:
-        delay = start + t / 1000 / speed - time.perf_counter()
-        if delay > 0 and evt.wait(delay):
-            return True
+        while True:
+            if not window_ok():  # Pause verschiebt den Rest der Aufnahme nach hinten
+                since = time.perf_counter()
+                if wait_window(evt, held=held):
+                    return True
+                start += time.perf_counter() - since
+            delay = start + t / 1000 / speed - time.perf_counter()
+            if delay <= 0:
+                break
+            if evt.wait(min(delay, 0.05) if prof()["window"] else delay):
+                return True
         if evt.is_set():
             return True
         if kind == "m":
@@ -685,7 +888,7 @@ def play(events, evt, held, speed=1):
 def engine(gen, evt):
     """gen: Laufnummer. Wird schnell aus- und wieder eingeschaltet, beendet sich der alte Lauf statt doppelt zu drücken."""
     global done, step, rounds
-    pushed, held = 0, set()
+    pushed, booked, held, left = 0, time.monotonic(), set(), {}
 
     def press(vk, hold):
         send(vk, True)
@@ -699,10 +902,12 @@ def engine(gen, evt):
         while running and gen == run_gen:
             p = prof()
             seq = p["seq"]
-            if not seq:
+            if not has_work(seq):
                 break
-            s = seq[step % len(seq)]
-            step += 1
+            i = step if step < len(seq) else 0
+            s = seq[i]
+            if wait_window(evt):
+                break
             jitter = p["jitter"] if p["random"] else 0
             interval, hold = timing(p["rate"], jitter, p["hold"])
             gap, stopped = interval - hold, False
@@ -712,6 +917,8 @@ def engine(gen, evt):
                 # Einzelne Taste: „Klickt bei: feste Stelle“. In Abfolgen gibt es dafür eigene Klick-Positions-Schritte.
                 pos = s.get("pos") if isinstance(s, dict) else (p["pos"] if vk in MOUSE and p["fixed"] and not p["seqmode"] else None)
                 pos = jittered(pos, p["pxjitter"])
+                if vk in MOUSE and wait_window(evt, lambda: pos or cursor()):
+                    break
                 back = cursor() if pos and isinstance(s, int) else None
                 for k in range(n):
                     if pos:
@@ -722,10 +929,15 @@ def engine(gen, evt):
                 if back:
                     user32.SetCursorPos(*back)  # Maus zurück, damit du sie nebenbei benutzen kannst
                 done += 1
+            elif "loop" in s:
+                gap = 0
             elif "wait" in s:
                 stopped, gap = evt.wait(s["wait"] / 1000), 0
             elif "wheel" in s:  # einzelne Rasten, damit Spiele jede Raste mitbekommen
                 for _ in range(abs(s["wheel"])):
+                    if wait_window(evt):
+                        stopped = True
+                        break
                     user32.mouse_event(0x0800, 0, 0, 120 if s["wheel"] > 0 else -120, 0)
                     if evt.wait(0.015):
                         stopped = True
@@ -755,8 +967,9 @@ def engine(gen, evt):
                 done, gap = done + 1, 0
             if stopped:
                 break
-            if step % len(seq) == 0:
-                rounds += 1
+            step = next_step(seq, i, left)
+            if step >= len(seq):
+                step, rounds = 0, rounds + 1
             # Wiederholungen: bei einer Abfolge ganze Durchläufe, bei einer einzelnen Taste einzelne Drücke
             if p["count"] and (rounds if p["seqmode"] else done) >= p["count"] and gen == run_gen:
                 set_running(False)
@@ -764,22 +977,28 @@ def engine(gen, evt):
             if time.monotonic() - pushed > 0.1:
                 pushed = time.monotonic()
                 push()
+            if time.monotonic() - booked > 60:  # lange Läufe zwischendurch verbuchen
+                booked = time.monotonic()
+                book_stats()
             if gap > 0:
                 evt.wait(gap / 1000)
     finally:
         for vk in held:  # nichts gedrückt hängen lassen
             send(vk, False)
+        book_stats()
+        push()
 
 
 def set_running(on, how=None):
-    global running, done, step, rounds, last_use, countdown, stop_evt, run_gen
+    global running, done, step, rounds, last_use, countdown, stop_evt, run_gen, paused, run_since, new_runs
     with lock:
         countdown = 0
-        if on == running or (on and (not prof()["seq"] or recording)):
+        if on == running or (on and (not has_work(prof()["seq"]) or recording)):
             push()
             return
-        running, last_use = on, time.monotonic()
+        running, last_use, paused = on, time.monotonic(), False
         if on:
+            run_since, new_runs = run_since or time.monotonic(), new_runs + 1
             done, step, rounds, run_gen = 0, 0, 0, run_gen + 1
             globals()["run_started"] = time.monotonic()
             stop_evt = threading.Event()  # eigenes Signal pro Lauf, der alte Lauf sieht weiter sein gesetztes
@@ -1691,7 +1910,7 @@ class Api:
             threading.Thread(target=style_window, daemon=True).start()
 
     def set(self, key, value):
-        if key not in NUMS and key not in BOOLS and key != "start_at":
+        if key not in NUMS and key not in BOOLS and key not in ("start_at", "window"):
             return
         with lock:
             p = prof()
@@ -1701,6 +1920,9 @@ class Api:
             overlay.hide()
         save()
         push()
+
+    def windows(self):
+        return open_windows()
 
     def key_click(self, vk, button):
         global capture
@@ -1733,6 +1955,8 @@ class Api:
             return False
         with lock:
             p = prof()
+            if is_loop(new) and not has_work(p["seq"]):
+                return False  # nichts da, was wiederholt werden könnte
             if p["hotkey"] in step_vks([new]):
                 return False  # die Ein/Aus-Taste im Schritt würde den Klicker selbst umschalten
             p["seqmode"] = True
@@ -1769,6 +1993,9 @@ class Api:
         seq = prof()["seq"]
         j = index + delta
         if 0 <= index < len(seq) and 0 <= j < len(seq):
+            for pos, d in ((index, delta), (j, -delta)):  # eine Schleife behält ihren Anfang, wenn sie selbst wandert
+                if is_loop(seq[pos]) and not is_loop(seq[index + j - pos]):
+                    seq[pos]["loop"] = max(1, min(seq[pos]["loop"], pos) + d)
             seq[index], seq[j] = seq[j], seq[index]
             save()
             push()
@@ -1777,6 +2004,9 @@ class Api:
         p = prof()
         if not running and not recording and 0 <= index < len(p["seq"]) and (p["seqmode"] or len(p["seq"]) > 1):
             before = undo_begin()
+            for i, s in enumerate(p["seq"]):  # Schleifen, in denen der Schritt lag, werden einen kürzer
+                if is_loop(s) and i - s["loop"] <= index < i:
+                    s["loop"] = max(1, min(s["loop"], i) - 1)
             p["seq"].pop(index)
             undo_end(before)
             save()
@@ -1818,7 +2048,7 @@ class Api:
             except OSError:
                 pass
         text = "\n".join([f"Auto-Klicker {VERSION}", f"Windows {platform.version()} {platform.machine()}",
-                          f"Sprache {lang}, {len(profiles)} Profile, OpenRGB {rgb_state.get('state')}", "",
+                          f"Sprache {lang}, {len(profiles)} {'Profil' if len(profiles) == 1 else 'Profile'}, OpenRGB {rgb_state.get('state')}", "",
                           *(lines[-200:] or ["(Protokoll leer)"])])
         return text.replace(os.path.expanduser("~"), "%USERPROFILE%")
 
@@ -2026,6 +2256,7 @@ def shutdown():
         save()
     except Exception:
         pass  # steht schon im Protokoll
+    book_stats()
     try:
         openrgb.timeout(0.6)  # beim Beenden nicht lange auf OpenRGB warten
         stop_effect()  # Effekt aus, Beleuchtung so zurücklassen, wie sie vor der App war

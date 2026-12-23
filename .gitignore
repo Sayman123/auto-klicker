@@ -21,3 +21,4 @@ icon_sheet.png
 *.log.1
 settings.json.*
 settings.broken-*.json
+stats.json*
